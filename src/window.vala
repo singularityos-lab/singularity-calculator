@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 using Singularity;
 using Singularity.Widgets;
 
@@ -28,7 +28,7 @@ namespace Singularity.Apps {
         private ListBox log_list;
         private Popover log_popover;
 
-        public CalculatorWindow(Gtk.Application app) {
+        public CalculatorWindow(Sit.Application app) {
             Object(application: app);
 
             set_title(_("Calculator"));
@@ -60,7 +60,7 @@ namespace Singularity.Apps {
             engine.notify.connect(() => update_display());
             update_display();
 
-            ((Gtk.Widget) this).add_controller(build_key_controller());
+            ((Sit.Widget) this).add_controller(build_key_controller());
             install_actions();
         }
 
@@ -228,8 +228,8 @@ namespace Singularity.Apps {
                 right.pressed.connect((n, x, y) => {
                     var menu = new ContextMenu(label);
                     menu.set_pointing_to(Gdk.Rectangle() { x = (int) x, y = (int) y, width = 1, height = 1 });
-                    menu.add_item(_("Copy Result"), "edit-copy-symbolic", () => ((Gtk.Widget) this).get_clipboard().set_text(entry.substring(entry.last_index_of(" = ") + 3)));
-                    menu.add_item(_("Copy as Formula"), "x-office-spreadsheet-symbolic", () => ((Gtk.Widget) this).get_clipboard().set_text(formula_of(entry)));
+                    menu.add_item(_("Copy Result"), "edit-copy-symbolic", () => ((Sit.Widget) this).get_clipboard().set_text(entry.substring(entry.last_index_of(" = ") + 3)));
+                    menu.add_item(_("Copy as Formula"), "x-office-spreadsheet-symbolic", () => ((Sit.Widget) this).get_clipboard().set_text(formula_of(entry)));
                     menu.closed.connect(() => Idle.add(() => {
                         menu.unparent();
                         return Source.REMOVE;
@@ -265,11 +265,11 @@ namespace Singularity.Apps {
         private void copy_result() {
             // Copying the error message would only paste noise elsewhere.
             if (engine.has_error) return;
-            ((Gtk.Widget) this).get_clipboard().set_text(engine.display);
+            ((Sit.Widget) this).get_clipboard().set_text(engine.display);
         }
 
         private void paste_number() {
-            var clipboard = ((Gtk.Widget) this).get_clipboard();
+            var clipboard = ((Sit.Widget) this).get_clipboard();
             clipboard.read_text_async.begin(null, (obj, res) => {
                 try {
                     string? text = clipboard.read_text_async.end(res);
@@ -467,7 +467,7 @@ namespace Singularity.Apps {
             btn.add_css_class("func-btn");
             deg_rad_label = new Label(_("Deg"));
             btn.set_child(deg_rad_label);
-            btn.update_property(Gtk.AccessibleProperty.LABEL, _("Toggle degrees or radians"));
+            btn.update_property(Sit.AccessibleProperty.LABEL, _("Toggle degrees or radians"));
             btn.clicked.connect(() => {
                 bool degrees = engine.angle_unit == CalculatorEngine.AngleUnit.DEGREES;
                 lookup_action("angle").activate(new Variant.string(degrees ? "radians" : "degrees"));
@@ -494,7 +494,7 @@ namespace Singularity.Apps {
             var btn = new Button.with_label(label);
             btn.add_css_class("calc-btn");
             btn.add_css_class(css_class);
-            btn.update_property(Gtk.AccessibleProperty.LABEL, description);
+            btn.update_property(Sit.AccessibleProperty.LABEL, description);
             btn.clicked.connect(() => callback());
             grid.attach(btn, col, row);
             return btn;

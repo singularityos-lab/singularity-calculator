@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 using Singularity;
 
 namespace Singularity.Apps {
@@ -145,15 +145,15 @@ namespace Singularity.Apps {
         public async void restore_model(Variant model) throws Error {
         }
 
-        public string window_kind(Gtk.Window w) {
+        public string window_kind(Sit.Window w) {
             return (w is CalculatorWindow) ? "calculator" : "";
         }
 
-        public Variant save_window(Gtk.Window w) {
+        public Variant save_window(Sit.Window w) {
             return ((CalculatorWindow) w).save_migration();
         }
 
-        public async Gtk.Window? rebuild_window(string kind, Variant data) throws Error {
+        public async Sit.Window? rebuild_window(string kind, Variant data) throws Error {
             if (kind != "calculator") return null;
             if (window != null) window.destroy();
             var w = new CalculatorWindow(this);
@@ -163,11 +163,11 @@ namespace Singularity.Apps {
         }
 
         private void setup_styles() {
-            var provider = new Gtk.CssProvider();
+            var provider = new Sit.CssProvider();
             provider.load_from_resource("/dev/sinty/calculator/style.css");
-            Gtk.StyleContext.add_provider_for_display(
+            Sit.StyleContext.add_provider_for_display(
                 Gdk.Display.get_default(), provider,
-                Gtk.STYLE_PROVIDER_PRIORITY_USER + 2);
+                Sit.STYLE_PROVIDER_PRIORITY_USER + 2);
         }
 
         public static int main(string[] args) {
