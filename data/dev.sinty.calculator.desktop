@@ -1,6 +1,6 @@
 [Desktop Entry]
 Name=Calculator
-Comment=Perform basic arithmetic calculations
+Comment=Arithmetic calculations
 Exec=singularity-calculator
 Icon=dev.sinty.calculator
 Terminal=false
