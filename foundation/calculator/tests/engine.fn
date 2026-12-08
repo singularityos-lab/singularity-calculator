@@ -1,0 +1,630 @@
+package calculator
+
+import reals
+import std.text
+import texts
+
+fn feed(&e Engine, number String) void {
+    var at u64 = 0
+    while at < text.ByteLen(number) {
+        const c = texts.Slice(number, at, at + 1)
+        at += 1
+        if c == "." {
+            e.AppendDot()
+            continue
+        }
+        if c == "-" {
+            e.Negate()
+            continue
+        }
+        e.AppendDigit(c)
+    }
+}
+
+test "/calculator/entry/replaces-leading-zero" {
+    var e = NewEngine()
+    expect(e.Display == "0")
+    e.AppendDigit("7")
+    expect(e.Display == "7")
+    e.AppendDigit("0")
+    expect(e.Display == "70")
+}
+
+test "/calculator/entry/appends-digits" {
+    var e = NewEngine()
+    feed(&e, "123")
+    expect(e.Display == "123")
+    expect(e.CurrentValue() == 123)
+}
+
+test "/calculator/entry/after-result" {
+    var e = NewEngine()
+    feed(&e, "2")
+    e.SetOperation(.Add)
+    feed(&e, "3")
+    e.Equals()
+    expect(e.Display == "5")
+    e.AppendDigit("7")
+    expect(e.Display == "7")
+}
+
+test "/calculator/entry/after-operator" {
+    var e = NewEngine()
+    feed(&e, "42")
+    e.SetOperation(.Add)
+    expect(e.Display == "42")
+    e.AppendDigit("9")
+    expect(e.Display == "9")
+}
+
+test "/calculator/entry/length-capped" {
+    var e = NewEngine()
+    feed(&e, "12345678901234567890")
+    expect(e.Display == "123456789012345")
+}
+
+test "/calculator/entry/decimal-point" {
+    var e = NewEngine()
+    e.AppendDot()
+    expect(e.Display == "0.")
+    e.AppendDot()
+    expect(e.Display == "0.")
+    feed(&e, "5")
+    expect(e.Display == "0.5")
+    var f = NewEngine()
+    feed(&f, "1.5")
+    expect(f.Display == "1.5")
+    expect(f.CurrentValue() == 1.5)
+}
+
+test "/calculator/entry/constants" {
+    var e = NewEngine()
+    e.AppendPi()
+    expect(e.Display == "3.14159265359")
+    e.AppendDigit("4")
+    expect(e.Display == "4")
+    var f = NewEngine()
+    f.AppendE()
+    expect(f.Display == "2.71828182846")
+}
+
+test "/calculator/entry/negate" {
+    var e = NewEngine()
+    e.Negate()
+    expect(e.Display == "0")
+    feed(&e, "5")
+    e.Negate()
+    expect(e.Display == "-5")
+    e.Negate()
+    expect(e.Display == "5")
+    var f = NewEngine()
+    feed(&f, "2")
+    f.SetOperation(.Add)
+    feed(&f, "3")
+    f.Equals()
+    f.Negate()
+    expect(f.Display == "-5")
+}
+
+test "/calculator/entry/negate-after-operator" {
+    var e = NewEngine()
+    feed(&e, "5")
+    e.SetOperation(.Add)
+    e.Negate()
+    expect(e.Display == "-0")
+    e.AppendDigit("3")
+    expect(e.Display == "-3")
+    e.Equals()
+    expect(e.Display == "2")
+}
+
+test "/calculator/entry/backspace" {
+    var e = NewEngine()
+    feed(&e, "123")
+    e.Backspace()
+    expect(e.Display == "12")
+    e.Backspace()
+    e.Backspace()
+    expect(e.Display == "0")
+    e.Backspace()
+    expect(e.Display == "0")
+    var f = NewEngine()
+    feed(&f, "3.")
+    f.Backspace()
+    expect(f.Display == "3")
+    var g = NewEngine()
+    feed(&g, "5")
+    g.Negate()
+    g.Backspace()
+    expect(g.Display == "0")
+}
+
+test "/calculator/operators/basic" {
+    var add = NewEngine()
+    feed(&add, "2")
+    add.SetOperation(.Add)
+    feed(&add, "3")
+    add.Equals()
+    expect(add.Display == "5")
+    var sub = NewEngine()
+    feed(&sub, "10")
+    sub.SetOperation(.Subtract)
+    feed(&sub, "4")
+    sub.Equals()
+    expect(sub.Display == "6")
+    var mul = NewEngine()
+    feed(&mul, "6")
+    mul.SetOperation(.Multiply)
+    feed(&mul, "7")
+    mul.Equals()
+    expect(mul.Display == "42")
+    var div = NewEngine()
+    feed(&div, "9")
+    div.SetOperation(.Divide)
+    feed(&div, "3")
+    div.Equals()
+    expect(div.Display == "3")
+}
+
+test "/calculator/operators/precedence" {
+    var e = NewEngine()
+    feed(&e, "2")
+    e.SetOperation(.Add)
+    feed(&e, "3")
+    e.SetOperation(.Multiply)
+    feed(&e, "4")
+    e.Equals()
+    expect(e.Display == "14")
+}
+
+test "/calculator/operators/folds-stack" {
+    var e = NewEngine()
+    feed(&e, "2")
+    e.SetOperation(.Multiply)
+    feed(&e, "3")
+    e.SetOperation(.Add)
+    expect(e.Display == "6")
+    feed(&e, "4")
+    e.Equals()
+    expect(e.Display == "10")
+}
+
+test "/calculator/operators/replace-pending" {
+    var e = NewEngine()
+    feed(&e, "2")
+    e.SetOperation(.Add)
+    e.SetOperation(.Multiply)
+    feed(&e, "3")
+    e.Equals()
+    expect(e.Display == "6")
+}
+
+test "/calculator/operators/power-right-associative" {
+    var e = NewEngine()
+    feed(&e, "2")
+    e.SetOperation(.Power)
+    feed(&e, "3")
+    e.SetOperation(.Power)
+    feed(&e, "2")
+    e.Equals()
+    expect(e.Display == "512")
+}
+
+test "/calculator/operators/power" {
+    var e = NewEngine()
+    feed(&e, "2")
+    e.SetOperation(.Power)
+    feed(&e, "10")
+    e.Equals()
+    expect(e.Display == "1024")
+}
+
+test "/calculator/operators/equals-noop" {
+    var e = NewEngine()
+    feed(&e, "7")
+    e.Equals()
+    expect(e.Display == "7")
+    expect(!e.HasError())
+}
+
+test "/calculator/operators/history" {
+    var e = NewEngine()
+    feed(&e, "2")
+    e.SetOperation(.Multiply)
+    expect(e.History == "2 × ")
+    feed(&e, "9")
+    e.Equals()
+    expect(e.History == "2 × 9 =")
+    expect(e.Log.Len() == 1)
+    expect(e.Log.At(0) == "2 × 9 = 18")
+}
+
+test "/calculator/percent/standalone" {
+    var e = NewEngine()
+    feed(&e, "50")
+    e.Percent()
+    expect(e.Display == "0.5")
+}
+
+test "/calculator/percent/of-pending-operand" {
+    var e = NewEngine()
+    feed(&e, "200")
+    e.SetOperation(.Add)
+    feed(&e, "10")
+    e.Percent()
+    expect(e.Display == "20")
+    e.Equals()
+    expect(e.Display == "220")
+}
+
+test "/calculator/percent/with-multiplication" {
+    var e = NewEngine()
+    feed(&e, "200")
+    e.SetOperation(.Multiply)
+    feed(&e, "10")
+    e.Percent()
+    expect(e.Display == "0.1")
+    e.Equals()
+    expect(e.Display == "20")
+}
+
+test "/calculator/functions/trig-degrees" {
+    var e = NewEngine()
+    feed(&e, "30")
+    e.ApplyFunction(.Sin)
+    expect(e.Display == "0.5")
+    var f = NewEngine()
+    feed(&f, "180")
+    f.ApplyFunction(.Sin)
+    expect(f.Display == "0")
+    var g = NewEngine()
+    feed(&g, "90")
+    g.ApplyFunction(.Cos)
+    expect(g.Display == "0")
+    var h = NewEngine()
+    feed(&h, "45")
+    h.ApplyFunction(.Tan)
+    expect(h.Display == "1")
+}
+
+test "/calculator/functions/tangent-asymptote" {
+    var e = NewEngine()
+    feed(&e, "90")
+    e.ApplyFunction(.Tan)
+    expect(e.HasError())
+    expect(StatusCode(e.State) == 5)
+}
+
+test "/calculator/functions/trig-radians" {
+    var e = NewEngine()
+    e.Angle = .Radians
+    feed(&e, "0")
+    e.ApplyFunction(.Sin)
+    expect(e.Display == "0")
+    var f = NewEngine()
+    f.Angle = .Radians
+    feed(&f, "0")
+    f.ApplyFunction(.Cos)
+    expect(f.Display == "1")
+    var g = NewEngine()
+    g.Angle = .Radians
+    g.AppendPi()
+    g.ApplyFunction(.Sin)
+    expect(reals.Abs(g.CurrentValue()) < 1.0e-9)
+}
+
+test "/calculator/functions/logarithms" {
+    var e = NewEngine()
+    feed(&e, "1000")
+    e.ApplyFunction(.Log10)
+    expect(e.Display == "3")
+    var f = NewEngine()
+    feed(&f, "1")
+    f.ApplyFunction(.Ln)
+    expect(f.Display == "0")
+}
+
+test "/calculator/functions/logarithm-domain" {
+    var e = NewEngine()
+    feed(&e, "5")
+    e.Negate()
+    e.ApplyFunction(.Log10)
+    expect(StatusCode(e.State) == 2)
+    var f = NewEngine()
+    f.ApplyFunction(.Ln)
+    expect(StatusCode(f.State) == 2)
+}
+
+test "/calculator/functions/square-root" {
+    var e = NewEngine()
+    feed(&e, "16")
+    e.ApplyFunction(.Sqrt)
+    expect(e.Display == "4")
+    var f = NewEngine()
+    feed(&f, "1")
+    f.Negate()
+    f.ApplyFunction(.Sqrt)
+    expect(StatusCode(f.State) == 2)
+}
+
+test "/calculator/functions/square-reciprocal" {
+    var e = NewEngine()
+    feed(&e, "5")
+    e.ApplyFunction(.Square)
+    expect(e.Display == "25")
+    var f = NewEngine()
+    feed(&f, "4")
+    f.ApplyFunction(.Reciprocal)
+    expect(f.Display == "0.25")
+    var g = NewEngine()
+    g.ApplyFunction(.Reciprocal)
+    expect(StatusCode(g.State) == 1)
+}
+
+test "/calculator/functions/factorial" {
+    var e = NewEngine()
+    feed(&e, "5")
+    e.ApplyFunction(.Factorial)
+    expect(e.Display == "120")
+    var zero = NewEngine()
+    zero.ApplyFunction(.Factorial)
+    expect(zero.Display == "1")
+}
+
+test "/calculator/functions/factorial-range" {
+    var big = NewEngine()
+    feed(&big, "171")
+    big.ApplyFunction(.Factorial)
+    expect(StatusCode(big.State) == 3)
+    var frac = NewEngine()
+    feed(&frac, "2.5")
+    frac.ApplyFunction(.Factorial)
+    expect(StatusCode(frac.State) == 3)
+    var neg = NewEngine()
+    feed(&neg, "3")
+    neg.Negate()
+    neg.ApplyFunction(.Factorial)
+    expect(StatusCode(neg.State) == 3)
+}
+
+test "/calculator/errors/division-by-zero" {
+    var e = NewEngine()
+    feed(&e, "5")
+    e.SetOperation(.Divide)
+    feed(&e, "0")
+    e.Equals()
+    expect(e.HasError())
+    expect(StatusCode(e.State) == 1)
+}
+
+test "/calculator/errors/zero-over-zero" {
+    var e = NewEngine()
+    feed(&e, "0")
+    e.SetOperation(.Divide)
+    feed(&e, "0")
+    e.Equals()
+    expect(StatusCode(e.State) == 5)
+}
+
+test "/calculator/errors/overflow" {
+    var e = NewEngine()
+    feed(&e, "9")
+    e.SetOperation(.Power)
+    feed(&e, "999")
+    e.Equals()
+    expect(StatusCode(e.State) == 4)
+}
+
+test "/calculator/errors/sticky" {
+    var e = NewEngine()
+    feed(&e, "5")
+    e.SetOperation(.Divide)
+    feed(&e, "0")
+    e.Equals()
+    expect(e.HasError())
+    e.AppendDigit("5")
+    expect(e.HasError())
+    e.SetOperation(.Add)
+    expect(e.HasError())
+    e.Equals()
+    expect(e.HasError())
+    e.ApplyFunction(.Sqrt)
+    expect(e.HasError())
+    e.Backspace()
+    expect(e.HasError())
+}
+
+test "/calculator/errors/clear-recovers" {
+    var e = NewEngine()
+    feed(&e, "5")
+    e.SetOperation(.Divide)
+    feed(&e, "0")
+    e.Equals()
+    e.Clear()
+    expect(!e.HasError())
+    expect(StatusCode(e.State) == 0)
+    expect(e.Display == "0")
+    expect(e.History == "")
+    expect(e.ParenDepth() == 0)
+    expect(!e.HasPendingOperation())
+    feed(&e, "2")
+    e.SetOperation(.Add)
+    feed(&e, "2")
+    e.Equals()
+    expect(e.Display == "4")
+}
+
+test "/calculator/parens/simple" {
+    var e = NewEngine()
+    feed(&e, "2")
+    e.SetOperation(.Multiply)
+    e.OpenParen()
+    expect(e.ParenDepth() == 1)
+    feed(&e, "3")
+    e.SetOperation(.Add)
+    feed(&e, "4")
+    e.CloseParen()
+    expect(e.ParenDepth() == 0)
+    expect(e.Display == "7")
+    e.Equals()
+    expect(e.Display == "14")
+}
+
+test "/calculator/parens/nested" {
+    var e = NewEngine()
+    feed(&e, "2")
+    e.SetOperation(.Multiply)
+    e.OpenParen()
+    e.OpenParen()
+    expect(e.ParenDepth() == 2)
+    feed(&e, "1")
+    e.SetOperation(.Add)
+    feed(&e, "2")
+    e.CloseParen()
+    expect(e.Display == "3")
+    e.SetOperation(.Multiply)
+    feed(&e, "3")
+    e.CloseParen()
+    expect(e.Display == "9")
+    e.Equals()
+    expect(e.Display == "18")
+}
+
+test "/calculator/parens/implicit-multiplication" {
+    var e = NewEngine()
+    feed(&e, "5")
+    e.OpenParen()
+    feed(&e, "2")
+    e.SetOperation(.Add)
+    feed(&e, "3")
+    e.CloseParen()
+    e.Equals()
+    expect(e.Display == "25")
+}
+
+test "/calculator/parens/unbalanced" {
+    var e = NewEngine()
+    e.CloseParen()
+    expect(e.ParenDepth() == 0)
+    expect(!e.HasError())
+    var f = NewEngine()
+    feed(&f, "2")
+    f.SetOperation(.Multiply)
+    f.OpenParen()
+    feed(&f, "3")
+    f.SetOperation(.Add)
+    feed(&f, "4")
+    f.Equals()
+    expect(f.Display == "14")
+    expect(f.ParenDepth() == 0)
+}
+
+test "/calculator/parens/cleared" {
+    var e = NewEngine()
+    e.OpenParen()
+    e.OpenParen()
+    e.Clear()
+    expect(e.ParenDepth() == 0)
+}
+
+test "/calculator/memory/basic" {
+    var e = NewEngine()
+    expect(!e.HasMemory())
+    feed(&e, "5")
+    e.MemoryAdd()
+    expect(e.HasMemory())
+    expect(e.Memory == 5)
+    e.Clear()
+    feed(&e, "3")
+    e.MemorySubtract()
+    expect(e.Memory == 2)
+    e.Clear()
+    e.MemoryRecall()
+    expect(e.Display == "2")
+    e.MemoryClear()
+    expect(!e.HasMemory())
+    expect(e.Memory == 0)
+}
+
+test "/calculator/entry/set-value" {
+    var e = NewEngine()
+    e.SetValue(12.5)
+    expect(e.Display == "12.5")
+    e.AppendDigit("3")
+    expect(e.Display == "3")
+}
+
+test "/calculator/memory/survives-clear" {
+    var e = NewEngine()
+    feed(&e, "7")
+    e.MemoryAdd()
+    e.Clear()
+    expect(e.Memory == 7)
+}
+
+test "/calculator/format/significant-digits" {
+    var e = NewEngine()
+    feed(&e, "1")
+    e.SetOperation(.Divide)
+    feed(&e, "3")
+    e.Equals()
+    expect(e.Display == "0.333333333333")
+}
+
+test "/calculator/format/binary-residue" {
+    var e = NewEngine()
+    feed(&e, "0.1")
+    e.SetOperation(.Add)
+    feed(&e, "0.2")
+    e.Equals()
+    expect(e.Display == "0.3")
+}
+
+test "/calculator/format/trailing-zeros" {
+    var e = NewEngine()
+    feed(&e, "2")
+    e.SetOperation(.Divide)
+    feed(&e, "1")
+    e.Equals()
+    expect(e.Display == "2")
+}
+
+test "/calculator/format/negative-zero" {
+    expect(FormatNumber(-0.0) == "0")
+    expect(FormatNumber(0.0) == "0")
+}
+
+test "/calculator/format/chained-precision" {
+    var e = NewEngine()
+    feed(&e, "1")
+    e.SetOperation(.Divide)
+    feed(&e, "3")
+    e.SetOperation(.Multiply)
+    feed(&e, "3")
+    e.Equals()
+    expect(e.Display == "1")
+    var f = NewEngine()
+    feed(&f, "2")
+    f.ApplyFunction(.Sqrt)
+    expect(f.Display == "1.41421356237")
+    f.SetOperation(.Multiply)
+    feed(&f, "2")
+    f.ApplyFunction(.Sqrt)
+    f.Equals()
+    expect(f.Display == "2")
+}
+
+test "/calculator/format/typed-digits" {
+    var e = NewEngine()
+    feed(&e, "1")
+    e.SetOperation(.Divide)
+    feed(&e, "3")
+    e.Equals()
+    expect(e.Display == "0.333333333333")
+    feed(&e, "2")
+    expect(e.CurrentValue() == 2)
+    e.SetOperation(.Multiply)
+    feed(&e, "3")
+    e.Equals()
+    expect(e.Display == "6")
+}

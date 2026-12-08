@@ -1,0 +1,12 @@
+format foundation.package/v1
+name calculator
+version 0.1.0
+language 1
+fcs strict
+target linux
+source src
+test_source tests
+dependency sinty.numeric ^0.1.0 registry foundation
+dependency sinty.collections ^0.1.0 registry foundation
+dependency reals ^0.1.4 registry foundation
+dependency texts ^0.1.13 registry foundation
