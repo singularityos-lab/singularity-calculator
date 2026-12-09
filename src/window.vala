@@ -46,8 +46,8 @@ namespace Singularity.Apps {
             display_label.ellipsize = Pango.EllipsizeMode.START;
             history_label.ellipsize = Pango.EllipsizeMode.START;
             var drag = new DragSource();
-            drag.actions = Gdk.DragAction.COPY;
-            drag.prepare.connect((x, y) => engine.has_error ? null : new Gdk.ContentProvider.for_value(engine.display));
+            drag.actions = Sit.DragAction.COPY;
+            drag.prepare.connect((x, y) => engine.has_error ? null : new Sit.ContentProvider.for_value(engine.display));
             display_label.add_controller(drag);
 
             main_box.add_css_class("calculator-app");
@@ -224,10 +224,10 @@ namespace Singularity.Apps {
                 label.margin_end = 12;
                 string entry = entries[i];
                 var right = new GestureClick();
-                right.button = Gdk.BUTTON_SECONDARY;
+                right.button = Sit.BUTTON_SECONDARY;
                 right.pressed.connect((n, x, y) => {
                     var menu = new ContextMenu(label);
-                    menu.set_pointing_to(Gdk.Rectangle() { x = (int) x, y = (int) y, width = 1, height = 1 });
+                    menu.set_pointing_to(Sit.Rectangle() { x = (int) x, y = (int) y, width = 1, height = 1 });
                     menu.add_item(_("Copy Result"), "edit-copy-symbolic", () => ((Sit.Widget) this).get_clipboard().set_text(entry.substring(entry.last_index_of(" = ") + 3)));
                     menu.add_item(_("Copy as Formula"), "x-office-spreadsheet-symbolic", () => ((Sit.Widget) this).get_clipboard().set_text(formula_of(entry)));
                     menu.closed.connect(() => Idle.add(() => {
@@ -238,8 +238,8 @@ namespace Singularity.Apps {
                 });
                 label.add_controller(right);
                 var row_drag = new DragSource();
-                row_drag.actions = Gdk.DragAction.COPY;
-                row_drag.prepare.connect((x, y) => new Gdk.ContentProvider.for_value(formula_of(entry)));
+                row_drag.actions = Sit.DragAction.COPY;
+                row_drag.prepare.connect((x, y) => new Sit.ContentProvider.for_value(formula_of(entry)));
                 label.add_controller(row_drag);
                 log_list.append(label);
             }
@@ -312,57 +312,57 @@ namespace Singularity.Apps {
         private EventControllerKey build_key_controller() {
             var controller = new EventControllerKey();
             controller.key_pressed.connect((keyval, keycode, state) => {
-                if (Gdk.ModifierType.CONTROL_MASK in state) {
+                if (Sit.ModifierType.CONTROL_MASK in state) {
                     switch (keyval) {
-                        case Gdk.Key.c: case Gdk.Key.C: copy_result();  return true;
-                        case Gdk.Key.v: case Gdk.Key.V: paste_number(); return true;
+                        case Sit.Key.c: case Sit.Key.C: copy_result();  return true;
+                        case Sit.Key.v: case Sit.Key.V: paste_number(); return true;
                     }
                     return false;
                 }
 
                 switch (keyval) {
-                    case Gdk.Key.@0: case Gdk.Key.KP_0: engine.append_digit("0"); return true;
-                    case Gdk.Key.@1: case Gdk.Key.KP_1: engine.append_digit("1"); return true;
-                    case Gdk.Key.@2: case Gdk.Key.KP_2: engine.append_digit("2"); return true;
-                    case Gdk.Key.@3: case Gdk.Key.KP_3: engine.append_digit("3"); return true;
-                    case Gdk.Key.@4: case Gdk.Key.KP_4: engine.append_digit("4"); return true;
-                    case Gdk.Key.@5: case Gdk.Key.KP_5: engine.append_digit("5"); return true;
-                    case Gdk.Key.@6: case Gdk.Key.KP_6: engine.append_digit("6"); return true;
-                    case Gdk.Key.@7: case Gdk.Key.KP_7: engine.append_digit("7"); return true;
-                    case Gdk.Key.@8: case Gdk.Key.KP_8: engine.append_digit("8"); return true;
-                    case Gdk.Key.@9: case Gdk.Key.KP_9: engine.append_digit("9"); return true;
+                    case Sit.Key.@0: case Sit.Key.KP_0: engine.append_digit("0"); return true;
+                    case Sit.Key.@1: case Sit.Key.KP_1: engine.append_digit("1"); return true;
+                    case Sit.Key.@2: case Sit.Key.KP_2: engine.append_digit("2"); return true;
+                    case Sit.Key.@3: case Sit.Key.KP_3: engine.append_digit("3"); return true;
+                    case Sit.Key.@4: case Sit.Key.KP_4: engine.append_digit("4"); return true;
+                    case Sit.Key.@5: case Sit.Key.KP_5: engine.append_digit("5"); return true;
+                    case Sit.Key.@6: case Sit.Key.KP_6: engine.append_digit("6"); return true;
+                    case Sit.Key.@7: case Sit.Key.KP_7: engine.append_digit("7"); return true;
+                    case Sit.Key.@8: case Sit.Key.KP_8: engine.append_digit("8"); return true;
+                    case Sit.Key.@9: case Sit.Key.KP_9: engine.append_digit("9"); return true;
 
                     // Comma too: French and German keypads emit it for the
                     // decimal key, and the engine normalises to a dot anyway.
-                    case Gdk.Key.period: case Gdk.Key.KP_Decimal:
-                    case Gdk.Key.comma:  case Gdk.Key.KP_Separator:
+                    case Sit.Key.period: case Sit.Key.KP_Decimal:
+                    case Sit.Key.comma:  case Sit.Key.KP_Separator:
                         engine.append_dot(); return true;
 
-                    case Gdk.Key.plus: case Gdk.Key.KP_Add:
+                    case Sit.Key.plus: case Sit.Key.KP_Add:
                         engine.set_operation(CalculatorEngine.Operation.ADD); return true;
-                    case Gdk.Key.minus: case Gdk.Key.KP_Subtract:
+                    case Sit.Key.minus: case Sit.Key.KP_Subtract:
                         engine.set_operation(CalculatorEngine.Operation.SUBTRACT); return true;
-                    case Gdk.Key.asterisk: case Gdk.Key.KP_Multiply:
+                    case Sit.Key.asterisk: case Sit.Key.KP_Multiply:
                         engine.set_operation(CalculatorEngine.Operation.MULTIPLY); return true;
-                    case Gdk.Key.slash: case Gdk.Key.KP_Divide:
+                    case Sit.Key.slash: case Sit.Key.KP_Divide:
                         engine.set_operation(CalculatorEngine.Operation.DIVIDE); return true;
-                    case Gdk.Key.asciicircum:
+                    case Sit.Key.asciicircum:
                         engine.set_operation(CalculatorEngine.Operation.POWER); return true;
 
-                    case Gdk.Key.parenleft:  engine.open_paren();  return true;
-                    case Gdk.Key.parenright: engine.close_paren(); return true;
+                    case Sit.Key.parenleft:  engine.open_paren();  return true;
+                    case Sit.Key.parenright: engine.close_paren(); return true;
 
-                    case Gdk.Key.Return: case Gdk.Key.KP_Enter:
-                    case Gdk.Key.equal:  case Gdk.Key.KP_Equal:
+                    case Sit.Key.Return: case Sit.Key.KP_Enter:
+                    case Sit.Key.equal:  case Sit.Key.KP_Equal:
                         engine.equals(); return true;
 
-                    case Gdk.Key.Escape: case Gdk.Key.Delete:
+                    case Sit.Key.Escape: case Sit.Key.Delete:
                         engine.clear(); return true;
-                    case Gdk.Key.BackSpace:
+                    case Sit.Key.BackSpace:
                         engine.backspace(); return true;
-                    case Gdk.Key.percent:
+                    case Sit.Key.percent:
                         engine.percent(); return true;
-                    case Gdk.Key.exclam:
+                    case Sit.Key.exclam:
                         engine.apply_function(CalculatorEngine.Function.FACTORIAL); return true;
                 }
                 return false;
