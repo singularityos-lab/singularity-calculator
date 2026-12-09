@@ -1,0 +1,415 @@
+package calculator
+
+import reals
+import sinty.collections as col
+import sit.glib
+import std.text
+import texts
+
+// Tells how an expression failed.
+enum ExpressionFailure {
+    // The text is not a valid expression.
+    Syntax
+    // The arithmetic has no result.
+    Math
+}
+
+// Describes why an expression has no value.
+struct ExpressionError {
+    // Holds the kind of failure.
+    Kind ExpressionFailure
+    // Holds the message, in English.
+    Message String
+}
+
+// Holds the value of an expression and the line logged for it.
+struct Evaluation {
+    // Holds the full precision value.
+    Value f64
+    // Holds the expression, " = " and the displayed result.
+    Line String
+}
+
+// Returns the English words for an error status, empty when clean.
+fn StatusName(value Status) String {
+    match value {
+        Clean: ""
+        DivideByZero: "division by zero"
+        DomainError: "outside the domain of the function"
+        FactorialRange: "factorial needs a whole number from 0 to 170"
+        Overflow: "the result is too large"
+        Undefined: "the result is undefined"
+    }
+}
+
+fn functionCode(name String) i32 {
+    if name == "sin" return 0
+    if name == "cos" return 1
+    if name == "tan" return 2
+    if name == "log" return 3
+    if name == "ln" return 4
+    if name == "sqrt" return 5
+    - 1
+}
+
+fn functionOf(code i32) Function {
+    if code == 1 return .Cos
+    if code == 2 return .Tan
+    if code == 3 return .Log10
+    if code == 4 return .Ln
+    if code == 5 return .Sqrt
+    .Sin
+}
+
+fn operationFor(c u32) Operation {
+    if c == 43 return .Add
+    if c == 45 || c == 8722 return .Subtract
+    if c == 42 || c == 215 || c == 120 return .Multiply
+    if c == 47 || c == 247 || c == 58 return .Divide
+    if c == 94 return .Power
+    .Nothing
+}
+
+fn isAsciiSpace(byte u64) bool {
+    byte == 32 || (byte >= 9 && byte <= 13)
+}
+
+fn isAsciiDigit(byte u64) bool {
+    byte >= 48 && byte <= 57
+}
+
+fn isAsciiAlpha(byte u64) bool {
+    (byte >= 65 && byte <= 90) || (byte >= 97 && byte <= 122)
+}
+
+fn byteOf(value String, at u64) u64 {
+    if at >= text.ByteLen(value) return 0
+    texts.ByteAt(value, at)
+}
+
+fn asciiStrip(value String) String {
+    var start u64 = 0
+    var end = text.ByteLen(value)
+    while start < end && isAsciiSpace(texts.ByteAt(value, start)) {
+        start += 1
+    }
+    while end > start && isAsciiSpace(texts.ByteAt(value, end - 1)) {
+        end -= 1
+    }
+    texts.Slice(value, start, end)
+}
+
+fn codeLength(c u32) u64 {
+    if c < 128 return 1
+    if c < 2048 return 2
+    if c < 65536 return 3
+    4
+}
+
+fn charEnd(source String, at u64) u64 {
+    const length = text.ByteLen(source)
+    if at + 4 > length return length
+    at + 4
+}
+
+fn hasNonZeroMantissa(literal String) bool {
+    var at u64 = 0
+    const length = text.ByteLen(literal)
+    while at < length {
+        const byte = texts.ByteAt(literal, at)
+        if byte == 101 || byte == 69 return false
+        if byte >= 49 && byte <= 57 return true
+        at += 1
+    }
+    false
+}
+
+fn tryParse(literal String) Option<f64> {
+    const scanned = reals.Scan(literal)
+    if scanned.Used != text.ByteLen(literal) return .None
+    if scanned.Overflow return .None
+    if scanned.Value == 0.0 && hasNonZeroMantissa(literal) return .None
+    .Some(scanned.Value)
+}
+
+fn syntax(message String) ExpressionError {
+    ExpressionError { Kind = .Syntax Message = text.Copy(message) }
+}
+
+fn offsetText(value u64) String {
+    texts.FormatUnsigned(value, 10)
+}
+
+fn literalEnd(source String, start u64) u64 {
+    const length = text.ByteLen(source)
+    var j = start
+    while j < length {
+        const byte = texts.ByteAt(source, j)
+        if !isAsciiDigit(byte) && byte != 46 && byte != 44 break
+        j += 1
+    }
+    if j >= length return j
+    const mark = texts.ByteAt(source, j)
+    if mark != 101 && mark != 69 return j
+    if j + 1 >= length return j
+    const after = texts.ByteAt(source, j + 1)
+    const signed = after == 45 || after == 43
+    const digitNext = isAsciiDigit(byteOf(source, j + 2))
+    if !isAsciiDigit(after) && !(signed && j + 2 < length && digitNext) {
+        return j
+    }
+    j += 2
+    while j < length && isAsciiDigit(texts.ByteAt(source, j)) {
+        j += 1
+    }
+    j
+}
+
+fn wordEnd(source String, start u64) u64 {
+    var j = start
+    const length = text.ByteLen(source)
+    while j < length && isAsciiAlpha(texts.ByteAt(source, j)) {
+        j += 1
+    }
+    j
+}
+
+fn spacesEnd(source String, start u64) u64 {
+    var j = start
+    const length = text.ByteLen(source)
+    while j < length && isAsciiSpace(texts.ByteAt(source, j)) {
+        j += 1
+    }
+    j
+}
+
+struct evaluator {
+    machine Engine
+    negations col.Vec<i32>
+    functions col.Vec<i32>
+    operand bool
+    negateNext bool
+    any bool
+
+    fn pushFrame(&self, function i32) void {
+        self.negations.Push(1 if self.negateNext else 0)
+        self.functions.Push(function)
+        self.negateNext = false
+        self.operand = false
+    }
+
+    fn popFrame(&self) void {
+        self.machine.CloseParen()
+        const last = self.functions.Len() - 1
+        const function = col.IntAt(self.functions, last)
+        const negate = col.IntAt(self.negations, last) == 1
+        self.functions.Truncate(last)
+        self.negations.Truncate(last)
+        if function >= 0 {
+            self.machine.ApplyFunction(functionOf(function))
+        }
+        if negate {
+            self.machine.SetValue(-self.machine.CurrentValue())
+        }
+    }
+
+    fn enter(&self, value f64) void {
+        if self.negateNext {
+            self.machine.SetValue(-value)
+        } else {
+            self.machine.SetValue(value)
+        }
+        self.negateNext = false
+        self.operand = true
+        self.any = true
+    }
+}
+
+fn number(
+    &state evaluator,
+    source String,
+    at u64
+) Result<u64, ExpressionError> {
+    if state.operand {
+        const message = "a number follows a value at " + offsetText(at)
+        return .Err(syntax(message))
+    }
+    const j = literalEnd(source, at)
+    const literal = texts.Replace(texts.Slice(source, at, j), ",", ".")
+    const value = match tryParse(literal) {
+        Some(found): found
+        None: {
+            return .Err(syntax(literal + " is not a number"))
+        }
+    }
+    const k = spacesEnd(source, j)
+    if state.negateNext && byteOf(source, k) == 94 && k < text.ByteLen(source) {
+        state.machine.SetValue(-1.0)
+        state.machine.SetOperation(.Multiply)
+        state.machine.SetValue(value)
+        state.negateNext = false
+        state.operand = true
+        state.any = true
+        return .Ok(j)
+    }
+    state.enter(value)
+    .Ok(j)
+}
+
+fn name(
+    &state evaluator,
+    source String,
+    at u64
+) Result<u64, ExpressionError> {
+    var j = wordEnd(source, at)
+    const word = glib.Utf8Strdown(texts.Slice(source, at, j), -1)
+    if word == "pi" || word == "e" {
+        if state.operand {
+            state.machine.SetOperation(.Multiply)
+        }
+        if word == "pi" {
+            state.enter(3.141592653589793)
+            return .Ok(j)
+        }
+        state.enter(euler())
+        return .Ok(j)
+    }
+    const function = functionCode(word)
+    if function < 0 return .Err(syntax("unknown name " + word))
+    j = spacesEnd(source, j)
+    if j >= text.ByteLen(source) || texts.ByteAt(source, j) != 40 {
+        return .Err(syntax(word + " needs parentheses"))
+    }
+    if state.operand {
+        state.machine.SetOperation(.Multiply)
+    }
+    state.machine.OpenParen()
+    state.pushFrame(function)
+    .Ok(j + 1)
+}
+
+fn parenStep(
+    &state evaluator,
+    c u32,
+    next u64
+) Result<u64, ExpressionError> {
+    if c == 40 {
+        state.machine.OpenParen()
+        state.pushFrame(-1)
+        return .Ok(next)
+    }
+    if state.functions.Len() == 0 {
+        return .Err(syntax("a ) has no matching ("))
+    }
+    if !state.operand return .Err(syntax("empty parentheses"))
+    state.popFrame()
+    state.operand = true
+    .Ok(next)
+}
+
+fn postfixStep(
+    &state evaluator,
+    c u32,
+    next u64
+) Result<u64, ExpressionError> {
+    if c == 33 {
+        if !state.operand {
+            return .Err(syntax("! needs a value before it"))
+        }
+        state.machine.ApplyFunction(.Factorial)
+        return .Ok(next)
+    }
+    if !state.operand {
+        return .Err(syntax("% needs a value before it"))
+    }
+    state.machine.Percent()
+    .Ok(next)
+}
+
+fn symbolStep(
+    &state evaluator,
+    c u32,
+    next u64
+) Result<u64, ExpressionError> {
+    if c == 40 || c == 41 return parenStep(&state, c, next)
+    if c == 33 || c == 37 return postfixStep(&state, c, next)
+    const op = operationFor(c)
+    if OperationCode(op) == 0 {
+        return .Err(syntax("unexpected " + texts.FromCode(u64.From(c))))
+    }
+    if !state.operand {
+        if OperationCode(op) == 2 {
+            state.negateNext = !state.negateNext
+            return .Ok(next)
+        }
+        if OperationCode(op) == 1 return .Ok(next)
+        const shown = texts.FromCode(u64.From(c))
+        return .Err(syntax(shown + " needs a value before it"))
+    }
+    state.machine.SetOperation(op)
+    state.operand = false
+    .Ok(next)
+}
+
+fn token(
+    &state evaluator,
+    source String,
+    at u64
+) Result<u64, ExpressionError> {
+    const c = glib.Utf8GetChar(texts.Slice(source, at, charEnd(source, at)))
+    const next = at + codeLength(c)
+    if glib.UnicharIsspace(c) || c == 95 return .Ok(next)
+    if glib.UnicharIsdigit(c) || c == 46 || c == 44 {
+        return number(&state, source, at)
+    }
+    if glib.UnicharIsalpha(c) && !(state.operand && c == 120) {
+        return name(&state, source, at)
+    }
+    symbolStep(&state, c, next)
+}
+
+fn prepared(expression String) String {
+    const stripped = asciiStrip(expression)
+    const powers = texts.Replace(stripped, "**", "^")
+    const named = texts.Replace(powers, "π", "pi")
+    texts.Replace(named, "√", "sqrt")
+}
+
+// Computes an expression the way the keypad would: + - * / ^ with
+// precedence, parentheses, %, !, sin cos tan log ln sqrt, pi and e.
+fn Evaluate(
+    expression String,
+    unit AngleUnit
+) Result<Evaluation, ExpressionError> {
+    var state = evaluator {
+        machine = NewEngine()
+        negations = col.NewVec<i32>()
+        functions = col.NewVec<i32>()
+        operand = false
+        negateNext = false
+        any = false
+    }
+    state.machine.Angle = unit
+    const source = prepared(expression)
+    var at u64 = 0
+    while at < text.ByteLen(source) {
+        const next = token(&state, source, at) else failure {
+            return .Err(failure)
+        }
+        at = next
+    }
+    if !state.any return .Err(syntax("the expression is empty"))
+    if !state.operand {
+        return .Err(syntax("the expression ends without a value"))
+    }
+    while state.functions.Len() > 0 {
+        state.popFrame()
+    }
+    state.machine.Equals()
+    if state.machine.HasError() {
+        const message = StatusName(state.machine.State)
+        return .Err(ExpressionError { Kind = .Math Message = message })
+    }
+    const line = asciiStrip(expression) + " = " + state.machine.Display
+    .Ok(Evaluation { Value = state.machine.CurrentValue() Line = line })
+}

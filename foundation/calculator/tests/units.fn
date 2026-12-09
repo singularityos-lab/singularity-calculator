@@ -1,0 +1,30 @@
+package calculator
+
+fn converted(query String) String {
+    var converter = NewUnitConverter()
+    if !converter.Parse(query) return "none"
+    FormatUnitNumber(converter.Converted, 6) + " " + converter.ToSymbol
+}
+
+test "/calculator/units/convert" {
+    expect(converted("5 km in m") == "5000 m")
+    expect(converted("100 c to f") == "212 °F")
+    expect(converted("1 GiB to MiB") == "1024 MiB")
+    expect(converted("2,5 Hours as minutes") == "150 min")
+    expect(converted("12 inches = ft") == "1 ft")
+}
+
+test "/calculator/units/refuse" {
+    expect(converted("5 km in kg") == "none")
+    expect(converted("km in m") == "none")
+    expect(converted("5 km in km") == "none")
+    expect(converted("5 parsecs in m") == "none")
+}
+
+test "/calculator/units/format" {
+    expect(FormatUnitNumber(0.0 / 0.0, 12) == "Error")
+    expect(FormatUnitNumber(1.0 / 0.0, 12) == "∞")
+    expect(FormatUnitNumber(-1.0 / 0.0, 12) == "-∞")
+    expect(FormatUnitNumber(0.125, 12) == "0.125")
+    expect(FormatUnitNumber(1e21, 6) == "1e+21")
+}

@@ -1,0 +1,59 @@
+package calculator
+
+fn checkExpression(expression String, want String) bool {
+    const evaluation = match Evaluate(expression, .Degrees) {
+        Ok(found): found
+        Err(failure): {
+            print(expression + " failed: " + failure.Message)
+            return false
+        }
+    }
+    const shown = FormatNumber(evaluation.Value)
+    if shown != want {
+        print(expression + " gave " + shown + ", expected " + want)
+        return false
+    }
+    true
+}
+
+fn checkExpressionFails(expression String) bool {
+    match Evaluate(expression, .Degrees) {
+        Ok(found): {
+            discard found
+            print(expression + " did not fail")
+            false
+        }
+        Err(failure): {
+            discard failure
+            true
+        }
+    }
+}
+
+test "/calculator/expression/evaluate" {
+    expect(checkExpression("2 + 3 * 4", "14"))
+    expect(checkExpression("(2 + 3) * 4", "20"))
+    expect(checkExpression("2^3^2", "512"))
+    expect(checkExpression("-2^2", "-4"))
+    expect(checkExpression("3 * -2", "-6"))
+    expect(checkExpression("-(3 + 1)", "-4"))
+    expect(checkExpression("sqrt(16) + 1", "5"))
+    expect(checkExpression("sin(30)", "0.5"))
+    expect(checkExpression("5!", "120"))
+    expect(checkExpression("200 + 10%", "220"))
+    expect(checkExpression("2 pi", "6.28318530718"))
+    expect(checkExpression("1,5 * 2", "3"))
+    expect(checkExpression("log(1000)", "3"))
+    expect(checkExpression("2(3+4", "14"))
+    expect(checkExpression("1e3 / 4", "250"))
+    expect(checkExpression("7", "7"))
+}
+
+test "/calculator/expression/errors" {
+    expect(checkExpressionFails("1 / 0"))
+    expect(checkExpressionFails("sqrt(-1)"))
+    expect(checkExpressionFails("2 +"))
+    expect(checkExpressionFails("foo(2)"))
+    expect(checkExpressionFails(")"))
+    expect(checkExpressionFails(""))
+}

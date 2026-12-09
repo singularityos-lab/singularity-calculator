@@ -1,0 +1,282 @@
+package calculator
+
+import sinty.i18n
+import sinty.numeric as num
+import sit.glib
+import std.text
+import texts
+
+struct unit {
+    Symbol String
+    Category String
+    Factor f64
+    Offset f64
+    Aliases String
+}
+
+fn scaled(symbol String, category String, factor f64, aliases String) unit {
+    shifted(symbol, category, factor, 0.0, aliases)
+}
+
+fn shifted(
+    symbol String,
+    category String,
+    factor f64,
+    offset f64,
+    aliases String
+) unit {
+    unit {
+        Symbol = text.Copy(symbol)
+        Category = text.Copy(category)
+        Factor = factor
+        Offset = offset
+        Aliases = text.Copy(aliases)
+    }
+}
+
+fn unitCount() usize {
+    63
+}
+
+fn unitTable() [63]unit {
+    [
+        scaled(
+            "mm",
+            "length",
+            0.001,
+            "mm;millimeter;millimeters;millimetre;millimetres"
+        ),
+        scaled(
+            "cm",
+            "length",
+            0.01,
+            "cm;centimeter;centimeters;centimetre;centimetres"
+        ),
+        scaled("m", "length", 1.0, "m;meter;meters;metre;metres"),
+        scaled(
+            "km",
+            "length",
+            1000.0,
+            "km;kilometer;kilometers;kilometre;kilometres"
+        ),
+        scaled("in", "length", 0.0254, "inch;inches;\""),
+        scaled("ft", "length", 0.3048, "ft;foot;feet;'"),
+        scaled("yd", "length", 0.9144, "yd;yard;yards"),
+        scaled("mi", "length", 1609.344, "mi;mile;miles"),
+        scaled("nmi", "length", 1852.0, "nmi;nauticalmile;nauticalmiles"),
+        scaled("mg", "mass", 0.000001, "mg;milligram;milligrams"),
+        scaled("g", "mass", 0.001, "g;gram;grams"),
+        scaled("kg", "mass", 1.0, "kg;kilogram;kilograms;kilo;kilos"),
+        scaled("t", "mass", 1000.0, "t;tonne;tonnes;ton;tons"),
+        scaled("oz", "mass", 0.028349523125, "oz;ounce;ounces"),
+        scaled("lb", "mass", 0.45359237, "lb;lbs;pound;pounds"),
+        scaled("st", "mass", 6.35029318, "st;stone;stones"),
+        shifted("°C", "temperature", 1.0, 273.15, "c;°c;celsius;centigrade"),
+        shifted("°F", "temperature", 5.0 / 9.0, 459.67, "f;°f;fahrenheit"),
+        scaled("K", "temperature", 1.0, "k;kelvin"),
+        scaled(
+            "ml",
+            "volume",
+            0.001,
+            "ml;milliliter;milliliters;millilitre;millilitres"
+        ),
+        scaled(
+            "cl",
+            "volume",
+            0.01,
+            "cl;centiliter;centiliters;centilitre;centilitres"
+        ),
+        scaled("l", "volume", 1.0, "l;liter;liters;litre;litres"),
+        scaled("m³", "volume", 1000.0, "m3;m³;cubicmeter;cubicmeters"),
+        scaled("tsp", "volume", 0.00492892159375, "tsp;teaspoon;teaspoons"),
+        scaled(
+            "tbsp",
+            "volume",
+            0.01478676478125,
+            "tbsp;tablespoon;tablespoons"
+        ),
+        scaled(
+            "fl oz",
+            "volume",
+            0.0295735295625,
+            "floz;fluidounce;fluidounces"
+        ),
+        scaled("cup", "volume", 0.2365882365, "cup;cups"),
+        scaled("pt", "volume", 0.473176473, "pt;pint;pints"),
+        scaled("gal", "volume", 3.785411784, "gal;gallon;gallons"),
+        scaled("m²", "area", 1.0, "m2;m²;sqm;squaremeter;squaremeters"),
+        scaled(
+            "km²",
+            "area",
+            1000000.0,
+            "km2;km²;squarekilometer;squarekilometers"
+        ),
+        scaled("ha", "area", 10000.0, "ha;hectare;hectares"),
+        scaled("ac", "area", 4046.8564224, "ac;acre;acres"),
+        scaled("ft²", "area", 0.09290304, "ft2;ft²;sqft;squarefoot;squarefeet"),
+        scaled("mi²", "area", 2589988.110336, "mi2;mi²;squaremile;squaremiles"),
+        scaled("m/s", "speed", 1.0, "m/s;mps"),
+        scaled("km/h", "speed", 1000.0 / 3600.0, "km/h;kmh;kph"),
+        scaled("mph", "speed", 0.44704, "mph;mi/h"),
+        scaled("kn", "speed", 1852.0 / 3600.0, "kn;knot;knots"),
+        scaled("s", "time", 1.0, "s;sec;secs;second;seconds"),
+        scaled("min", "time", 60.0, "min;mins;minute;minutes"),
+        scaled("h", "time", 3600.0, "h;hr;hrs;hour;hours"),
+        scaled("d", "time", 86400.0, "d;day;days"),
+        scaled("wk", "time", 604800.0, "wk;week;weeks"),
+        scaled("B", "data", 1.0, "b;byte;bytes"),
+        scaled("KB", "data", 1000.0, "kb;kilobyte;kilobytes"),
+        scaled("MB", "data", 1000000.0, "mb;megabyte;megabytes"),
+        scaled("GB", "data", 1e9, "gb;gigabyte;gigabytes"),
+        scaled("TB", "data", 1e12, "tb;terabyte;terabytes"),
+        scaled("KiB", "data", 1024.0, "kib;kibibyte;kibibytes"),
+        scaled("MiB", "data", 1048576.0, "mib;mebibyte;mebibytes"),
+        scaled("GiB", "data", 1073741824.0, "gib;gibibyte;gibibytes"),
+        scaled("TiB", "data", 1099511627776.0, "tib;tebibyte;tebibytes"),
+        scaled("J", "energy", 1.0, "j;joule;joules"),
+        scaled("kJ", "energy", 1000.0, "kj;kilojoule;kilojoules"),
+        scaled("cal", "energy", 4.184, "cal;calorie;calories"),
+        scaled("kcal", "energy", 4184.0, "kcal;kilocalorie;kilocalories"),
+        scaled("kWh", "energy", 3600000.0, "kwh;kilowatthour;kilowatthours"),
+        scaled("Pa", "pressure", 1.0, "pa;pascal;pascals"),
+        scaled("kPa", "pressure", 1000.0, "kpa;kilopascal;kilopascals"),
+        scaled("bar", "pressure", 100000.0, "bar;bars"),
+        scaled("atm", "pressure", 101325.0, "atm;atmosphere;atmospheres"),
+        scaled("psi", "pressure", 6894.757293168, "psi")
+    ]
+}
+
+// Writes a number like %.*g of C in the current numeric locale, without
+// trailing zeros; "Error" for not a number and a signed ∞ for infinities.
+fn FormatUnitNumber(value f64, digits u32) String {
+    if num.IsNaN(value) return "Error"
+    if !num.IsFinite(value) {
+        if value > 0.0 return "∞"
+        return "-∞"
+    }
+    var shown = i18n.FormatGeneral(value, digits)
+    if text.Contains(shown, ".") && !text.Contains(shown, "e") {
+        while text.EndsWith(shown, "0") {
+            shown = withoutLast(shown)
+        }
+        if text.EndsWith(shown, ".") {
+            shown = withoutLast(shown)
+        }
+    }
+    shown
+}
+
+fn hasAlias(aliases String, key String) bool {
+    var start u64 = 0
+    const length = text.ByteLen(aliases)
+    var at u64 = 0
+    while at <= length {
+        if at == length || texts.ByteAt(aliases, at) == 59 {
+            if texts.Slice(aliases, start, at) == key return true
+            start = at + 1
+        }
+        at += 1
+    }
+    false
+}
+
+fn findUnit(value String) i32 {
+    const stripped = asciiStrip(value)
+    const lowered = glib.Utf8Strdown(stripped, -1)
+    const key = texts.Replace(lowered, " ", "")
+    if key == "" return -1
+    const table = unitTable()
+    var index usize = 0
+    var code i32 = 0
+    while index < unitCount() {
+        if table[index].Symbol == stripped return code
+        index += 1
+        code += 1
+    }
+    index = 0
+    code = 0
+    while index < unitCount() {
+        if hasAlias(table[index].Aliases, key) return code
+        index += 1
+        code += 1
+    }
+    - 1
+}
+
+fn groupText(found glib.MatchInfo, group i32) String {
+    match found.Fetch(group) {
+        Some(value): value
+        None: ""
+    }
+}
+
+fn calculatorDomain() String {
+    "singularity-calculator"
+}
+
+fn connectors() String {
+    const into = glib.RegexEscapeString(i18n.TrIn(calculatorDomain(), "in"))
+    const to = glib.RegexEscapeString(i18n.TrIn(calculatorDomain(), "to"))
+    "in|to|into|as|=|" + into + "|" + to
+}
+
+fn conversionPattern() String {
+    const amount = "^\\s*(-?[0-9]+(?:[.,][0-9]+)?(?:e-?[0-9]+)?)"
+    amount + "\\s*(.+?)\\s+(?:" + connectors() + ")\\s+(.+?)\\s*$"
+}
+
+// Reads unit conversions such as "5 km in miles".
+struct UnitConverter {
+    // Holds the symbol of the unit converted from.
+    FromSymbol String
+    // Holds the symbol of the unit converted to.
+    ToSymbol String
+    // Holds the amount read from the query.
+    Value f64
+    // Holds the converted amount.
+    Converted f64
+
+    // Reads a query; on success the fields hold the conversion.
+    fn Parse(&self, query String) bool {
+        const caseless = glib.RegexCompileFlagsCaseless()
+        const regex = glib.RegexNew(conversionPattern(), caseless, 0) else {
+            return false
+        }
+        const found = regex.Match(query, 0)
+        if !found.Matches() return false
+        const amountText = groupText(found, 1)
+        const amount = match tryParse(texts.Replace(amountText, ",", ".")) {
+            Some(parsed): parsed
+            None: {
+                return false
+            }
+        }
+        const from = findUnit(groupText(found, 2))
+        const to = findUnit(groupText(found, 3))
+        if from < 0 || to < 0 || from == to return false
+        const table = unitTable()
+        const fromAt = usize.From(from) else {
+            return false
+        }
+        const toAt = usize.From(to) else {
+            return false
+        }
+        if table[fromAt].Category != table[toAt].Category return false
+        const baseValue = (amount + table[fromAt].Offset) * table[fromAt].Factor
+        self.Value = amount
+        self.Converted = baseValue / table[toAt].Factor - table[toAt].Offset
+        self.FromSymbol = text.Copy(table[fromAt].Symbol)
+        self.ToSymbol = text.Copy(table[toAt].Symbol)
+        true
+    }
+}
+
+// Makes a converter that has read nothing yet.
+fn NewUnitConverter() UnitConverter {
+    UnitConverter {
+        FromSymbol = ""
+        ToSymbol = ""
+        Value = 0.0
+        Converted = 0.0
+    }
+}
