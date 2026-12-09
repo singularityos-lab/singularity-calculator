@@ -1,6 +1,7 @@
 package calculator
 
 import reals
+import sinty.i18n
 import std.text
 import texts
 
@@ -627,4 +628,43 @@ test "/calculator/format/typed-digits" {
     feed(&e, "3")
     e.Equals()
     expect(e.Display == "6")
+}
+
+fn commaLocaleApplied() bool {
+    const candidates = [
+        "fr_FR.UTF-8",
+        "fr_FR.utf8",
+        "de_DE.UTF-8",
+        "es_ES.UTF-8"
+    ]
+    for candidate in candidates {
+        match i18n.SetLocaleCategory(.Numeric, candidate) {
+            Some(applied): {
+                discard applied
+                return true
+            }
+            None: {}
+        }
+    }
+    false
+}
+
+test "/calculator/format/locale-independent" {
+    const previous = match i18n.CurrentLocale(.Numeric) {
+        Some(found): text.Copy(found)
+        None: "C"
+    }
+    if !commaLocaleApplied() return
+    var e = NewEngine()
+    feed(&e, "1")
+    e.SetOperation(.Divide)
+    feed(&e, "8")
+    e.Equals()
+    expect(e.Display == "0.125")
+    expect(!text.Contains(e.Display, ","))
+    e.SetOperation(.Multiply)
+    feed(&e, "8")
+    e.Equals()
+    expect(e.Display == "1")
+    discard i18n.SetLocaleCategory(.Numeric, previous)
 }
