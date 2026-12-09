@@ -1,0 +1,680 @@
+package calculator
+
+import reals
+import sinty.collections as col
+import sinty.numeric as num
+import std.text
+import texts
+
+// Tells whether the engine is usable or which error stopped it.
+enum Status {
+    // The engine accepts input.
+    Clean
+    // A number was divided by zero.
+    DivideByZero
+    // A function got a value outside its domain.
+    DomainError
+    // A factorial got a value that is not a whole number from 0 to 170.
+    FactorialRange
+    // A result is too large for a double.
+    Overflow
+    // A result has no value, such as 0 / 0.
+    Undefined
+}
+
+// Names a binary operator of the keypad.
+enum Operation {
+    // No operator.
+    Nothing
+    // Addition.
+    Add
+    // Subtraction.
+    Subtract
+    // Multiplication.
+    Multiply
+    // Division.
+    Divide
+    // Raising to a power, right associative.
+    Power
+}
+
+// Names a function applied to the current value.
+enum Function {
+    // Sine.
+    Sin
+    // Cosine.
+    Cos
+    // Tangent.
+    Tan
+    // Base 10 logarithm.
+    Log10
+    // Natural logarithm.
+    Ln
+    // Square root.
+    Sqrt
+    // Factorial of a whole number.
+    Factorial
+    // The value times itself.
+    Square
+    // One over the value.
+    Reciprocal
+}
+
+// Names the unit trigonometric functions read angles in.
+enum AngleUnit {
+    // Angles in degrees.
+    Degrees
+    // Angles in radians.
+    Radians
+}
+
+fn maxDigits() i32 {
+    15
+}
+
+fn resultDigits() u32 {
+    12
+}
+
+fn trigEpsilon() f64 {
+    1.0e-12
+}
+
+fn maxFactorial() f64 {
+    170.0
+}
+
+fn euler() f64 {
+    2.718281828459045
+}
+
+// Returns the number a status is saved as.
+fn StatusCode(value Status) i32 {
+    match value {
+        Clean: 0
+        DivideByZero: 1
+        DomainError: 2
+        FactorialRange: 3
+        Overflow: 4
+        Undefined: 5
+    }
+}
+
+// Returns the status saved as a number.
+fn StatusOf(code i32) Status {
+    if code == 1 return .DivideByZero
+    if code == 2 return .DomainError
+    if code == 3 return .FactorialRange
+    if code == 4 return .Overflow
+    if code == 5 return .Undefined
+    .Clean
+}
+
+// Returns the number an operator is saved as.
+fn OperationCode(value Operation) i32 {
+    match value {
+        Nothing: 0
+        Add: 1
+        Subtract: 2
+        Multiply: 3
+        Divide: 4
+        Power: 5
+    }
+}
+
+// Returns the operator saved as a number.
+fn OperationOf(code i32) Operation {
+    if code == 1 return .Add
+    if code == 2 return .Subtract
+    if code == 3 return .Multiply
+    if code == 4 return .Divide
+    if code == 5 return .Power
+    .Nothing
+}
+
+// Returns the number an angle unit is saved as.
+fn AngleCode(value AngleUnit) i32 {
+    match value {
+        Degrees: 0
+        Radians: 1
+    }
+}
+
+// Returns the angle unit saved as a number.
+fn AngleOf(code i32) AngleUnit {
+    if code == 1 return .Radians
+    .Degrees
+}
+
+fn isDegrees(value AngleUnit) bool {
+    AngleCode(value) == 0
+}
+
+fn precedence(code i32) i32 {
+    if code == 1 || code == 2 return 1
+    if code == 3 || code == 4 return 2
+    if code == 5 return 3
+    0
+}
+
+// Returns the sign an operator is shown with in the history.
+fn Symbol(code i32) String {
+    if code == 1 return "+"
+    if code == 2 return "−"
+    if code == 3 return "×"
+    if code == 4 return "÷"
+    if code == 5 return "^"
+    ""
+}
+
+fn digitCount(value String) i32 {
+    var count = 0
+    var at u64 = 0
+    const length = text.ByteLen(value)
+    while at < length {
+        const byte = texts.ByteAt(value, at)
+        if byte >= 48 && byte <= 57 {
+            count += 1
+        }
+        at += 1
+    }
+    count
+}
+
+fn hasExponent(value String) bool {
+    text.Contains(value, "e") || text.Contains(value, "E")
+}
+
+fn withoutLast(value String) String {
+    texts.Slice(value, 0, text.ByteLen(value) - 1)
+}
+
+// Writes a number with 12 significant digits and a dot as
+// separator, whatever the locale, without trailing zeros.
+fn FormatNumber(value f64) String {
+    var shown = reals.General(value, resultDigits())
+    if text.Contains(shown, ".") && !hasExponent(shown) {
+        while text.EndsWith(shown, "0") {
+            shown = withoutLast(shown)
+        }
+        if text.EndsWith(shown, ".") {
+            shown = withoutLast(shown)
+        }
+    }
+    "0" if shown == "-0" else shown
+}
+
+fn parseNumber(value String) f64 {
+    reals.Scan(value).Value
+}
+
+fn snap(value f64) f64 {
+    if reals.Abs(value) < trigEpsilon() return 0.0
+    value
+}
+
+// Holds the calculator state: entry, operator stack with
+// precedence, parentheses, memory and log. It knows no GTK and no
+// gettext, so the arithmetic is tested without a display.
+struct Engine {
+    // Holds the entry buffer, always ASCII.
+    Display String
+    // Holds the pending expression, in symbols only.
+    History String
+    // Holds the error state.
+    State Status
+    // Holds the unit trigonometric functions read angles in.
+    Angle AngleUnit
+    // Holds the memory register.
+    Memory f64
+    opValues num.Numbers
+    opCodes col.Vec<i32>
+    parenMarks col.Vec<i32>
+    // Holds the past calculations, oldest first.
+    Log texts.List
+    newEntry bool
+    awaitingOperand bool
+    operandReady bool
+    exactValue f64
+    exactValid bool
+
+    // Reports whether an error stops the engine.
+    fn HasError(self) bool {
+        StatusCode(self.State) != 0
+    }
+
+    // Reports whether the memory holds a value.
+    fn HasMemory(self) bool {
+        self.Memory != 0.0
+    }
+
+    // Returns the value arithmetic uses: the full double of a
+    // computed result, or the entry buffer read back.
+    fn CurrentValue(self) f64 {
+        if self.exactValid return self.exactValue
+        parseNumber(self.Display)
+    }
+
+    // Counts the open parentheses.
+    fn ParenDepth(self) i32 {
+        self.parenMarks.Len()
+    }
+
+    // Reports whether an operator waits for its right operand.
+    fn HasPendingOperation(self) bool {
+        self.opCodes.Len() > 0
+    }
+
+    // Adds a digit to the entry.
+    fn AppendDigit(&self, digit String) void {
+        if self.HasError() return
+        if self.newEntry {
+            self.Display = "0"
+            self.newEntry = false
+            self.awaitingOperand = false
+        }
+        if digitCount(self.Display) >= maxDigits() return
+        self.Display = self.extended(digit)
+        self.exactValid = false
+        self.operandReady = true
+    }
+
+    fn extended(self, digit String) String {
+        if self.Display == "0" return text.Copy(digit)
+        if self.Display == "-0" return "-" + digit
+        self.Display + digit
+    }
+
+    // Adds the decimal point to the entry.
+    fn AppendDot(&self) void {
+        if self.HasError() return
+        if self.newEntry {
+            self.Display = "0."
+            self.newEntry = false
+            self.awaitingOperand = false
+        } else {
+            if !text.Contains(self.Display, ".") {
+                self.Display = self.Display + "."
+            }
+        }
+        self.exactValid = false
+        self.operandReady = true
+    }
+
+    // Enters pi.
+    fn AppendPi(&self) void {
+        if self.HasError() return
+        self.commit(num.Pi())
+    }
+
+    // Enters Euler's number.
+    fn AppendE(&self) void {
+        if self.HasError() return
+        self.commit(euler())
+    }
+
+    // Removes the last character of the entry.
+    fn Backspace(&self) void {
+        if self.HasError() || self.newEntry return
+        var shorter = withoutLast(self.Display)
+        if shorter == "" || shorter == "-" {
+            shorter = "0"
+            self.newEntry = true
+            self.operandReady = false
+        }
+        self.Display = shorter
+        self.exactValid = false
+    }
+
+    // Changes the sign of the entry or of the result.
+    fn Negate(&self) void {
+        if self.HasError() return
+        if self.awaitingOperand {
+            self.Display = "-0"
+            self.exactValid = false
+            self.newEntry = false
+            self.awaitingOperand = false
+            self.operandReady = true
+            return
+        }
+        if self.newEntry {
+            if self.CurrentValue() == 0.0 return
+            self.commit(-self.CurrentValue())
+            return
+        }
+        self.exactValid = false
+        if self.Display == "0" {
+            self.Display = "-0"
+            return
+        }
+        if text.StartsWith(self.Display, "-") {
+            self.Display = texts.Slice(
+                self.Display,
+                1,
+                text.ByteLen(self.Display)
+            )
+            return
+        }
+        self.Display = "-" + self.Display
+    }
+
+    // Clears everything but the memory and the log.
+    fn Clear(&self) void {
+        self.Display = "0"
+        self.History = ""
+        self.State = .Clean
+        self.exactValid = false
+        self.opValues.Clear()
+        self.opCodes.Clear()
+        self.parenMarks.Clear()
+        self.newEntry = true
+        self.awaitingOperand = false
+        self.operandReady = false
+    }
+
+    fn topCode(self) i32 {
+        col.IntAt(self.opCodes, self.opCodes.Len() - 1)
+    }
+
+    // Turns the entry into a percentage, of the pending operand
+    // after + and -.
+    fn Percent(&self) void {
+        if self.HasError() return
+        const value = self.CurrentValue()
+        if self.opCodes.Len() > 0 {
+            const top = self.topCode()
+            if top == 1 || top == 2 {
+                self.commit(self.opValues.Last() * value / 100.0)
+                return
+            }
+        }
+        self.commit(value / 100.0)
+    }
+
+    // Pushes an operator, folding the stack as precedence allows.
+    fn SetOperation(&self, op Operation) void {
+        const code = OperationCode(op)
+        if self.HasError() || code == 0 return
+        if self.awaitingOperand && self.opCodes.Len() > 0 {
+            self.opCodes.Put(self.opCodes.Len() - 1, code)
+            self.History = self.buildExpression()
+            return
+        }
+        var least = precedence(code)
+        if code == 5 {
+            least += 1
+        }
+        self.reduceTo(self.currentBarrier(), least)
+        if self.HasError() return
+        self.opValues.Push(self.CurrentValue())
+        self.opCodes.Push(code)
+        self.newEntry = true
+        self.awaitingOperand = true
+        self.operandReady = false
+        self.History = self.buildExpression()
+    }
+
+    // Computes the whole expression and logs it.
+    fn Equals(&self) void {
+        if self.HasError() || self.opCodes.Len() == 0 return
+        const expression = self.buildExpression() + self.Display
+        self.parenMarks.Clear()
+        self.reduceTo(0, 1)
+        if self.HasError() return
+        self.History = expression + " ="
+        self.Log.Append(expression + " = " + self.Display)
+        self.newEntry = true
+        self.awaitingOperand = false
+        self.operandReady = true
+    }
+
+    // Applies a function to the current value.
+    fn ApplyFunction(&self, func Function) void {
+        if self.HasError() return
+        const value = self.CurrentValue()
+        match func {
+            Sin: self.commit(snap(num.Sin(self.toRadians(value))))
+            Cos: self.commit(snap(num.Cos(self.toRadians(value))))
+            Tan: self.applyTan(value)
+            Log10: self.applyLogarithm(value, true)
+            Ln: self.applyLogarithm(value, false)
+            Sqrt: {
+                if value < 0.0 {
+                    self.fail(.DomainError)
+                    return
+                }
+                self.commit(num.Sqrt(value))
+            }
+            Square: self.commit(value * value)
+            Reciprocal: {
+                if value == 0.0 {
+                    self.fail(.DivideByZero)
+                    return
+                }
+                self.commit(1.0 / value)
+            }
+            Factorial: self.applyFactorial(value)
+        }
+    }
+
+    fn applyTan(&self, value f64) void {
+        const degrees = isDegrees(self.Angle)
+        if degrees && num.Mod(reals.Abs(value), 180.0) == 90.0 {
+            self.fail(.Undefined)
+            return
+        }
+        self.commit(snap(num.Tan(self.toRadians(value))))
+    }
+
+    fn applyLogarithm(&self, value f64, decimal bool) void {
+        if value <= 0.0 {
+            self.fail(.DomainError)
+            return
+        }
+        if decimal {
+            self.commit(num.Log10(value))
+            return
+        }
+        self.commit(num.Log(value))
+    }
+
+    fn applyFactorial(&self, value f64) void {
+        const outside = value < 0.0 || value > maxFactorial()
+        if outside || value != num.Floor(value) {
+            self.fail(.FactorialRange)
+            return
+        }
+        var product = 1.0
+        var factor = 2
+        const last = num.Int(value)
+        while factor <= last {
+            product *= num.Real(factor)
+            factor += 1
+        }
+        self.commit(product)
+    }
+
+    // Opens a parenthesis, multiplying a value before it.
+    fn OpenParen(&self) void {
+        if self.HasError() return
+        if self.operandReady {
+            self.SetOperation(.Multiply)
+            if self.HasError() return
+        }
+        self.parenMarks.Push(self.opCodes.Len())
+        self.Display = "0"
+        self.newEntry = true
+        self.awaitingOperand = false
+        self.operandReady = false
+        self.History = self.buildExpression()
+    }
+
+    // Closes the innermost parenthesis.
+    fn CloseParen(&self) void {
+        if self.HasError() || self.parenMarks.Len() == 0 return
+        const last = self.parenMarks.Len() - 1
+        self.reduceTo(col.IntAt(self.parenMarks, last), 1)
+        if self.HasError() return
+        self.parenMarks.Truncate(last)
+        self.newEntry = true
+        self.awaitingOperand = false
+        self.operandReady = true
+        self.History = self.buildExpression()
+    }
+
+    // Adds the current value to the memory.
+    fn MemoryAdd(&self) void {
+        if self.HasError() return
+        self.Memory = self.Memory + self.CurrentValue()
+    }
+
+    // Subtracts the current value from the memory.
+    fn MemorySubtract(&self) void {
+        if self.HasError() return
+        self.Memory = self.Memory - self.CurrentValue()
+    }
+
+    // Enters the memory.
+    fn MemoryRecall(&self) void {
+        if self.HasError() return
+        self.commit(self.Memory)
+    }
+
+    // Replaces the entry with a value.
+    fn SetValue(&self, value f64) void {
+        if self.HasError() return
+        self.commit(value)
+    }
+
+    // Empties the memory.
+    fn MemoryClear(&self) void {
+        self.Memory = 0.0
+    }
+
+    // Forgets the past calculations.
+    fn ClearLog(&self) void {
+        self.Log = texts.NewList()
+    }
+
+    fn currentBarrier(self) i32 {
+        const depth = self.parenMarks.Len()
+        if depth == 0 return 0
+        col.IntAt(self.parenMarks, depth - 1)
+    }
+
+    fn reduceTo(&self, barrier i32, least i32) void {
+        while self.opCodes.Len() > barrier {
+            const code = self.topCode()
+            if precedence(code) < least return
+            const left = self.opValues.Last()
+            self.opValues.Truncate(self.opValues.Len() - 1)
+            discard self.opCodes.Pop()
+            const result = self.apply(left, code, self.CurrentValue())
+            if self.HasError() return
+            self.commit(result)
+        }
+    }
+
+    fn apply(&self, left f64, code i32, right f64) f64 {
+        if code == 1 return left + right
+        if code == 2 return left - right
+        if code == 3 return left * right
+        if code == 4 return self.divide(left, right)
+        if code == 5 return self.power(left, right)
+        right
+    }
+
+    fn divide(&self, left f64, right f64) f64 {
+        if right == 0.0 {
+            self.fail(.Undefined if left == 0.0 else .DivideByZero)
+            return 0.0
+        }
+        left / right
+    }
+
+    fn power(&self, left f64, right f64) f64 {
+        const raised = num.Pow(left, right)
+        if num.IsNaN(raised) {
+            self.fail(.DomainError)
+            return 0.0
+        }
+        raised
+    }
+
+    fn commit(&self, value f64) void {
+        if num.IsNaN(value) {
+            self.fail(.Undefined)
+            return
+        }
+        if !num.IsFinite(value) {
+            self.fail(.Overflow)
+            return
+        }
+        self.Display = FormatNumber(value)
+        self.exactValue = value
+        self.exactValid = true
+        self.newEntry = true
+        self.awaitingOperand = false
+        self.operandReady = true
+    }
+
+    fn fail(&self, reason Status) void {
+        self.Display = "0"
+        self.History = ""
+        self.exactValid = false
+        self.opValues.Clear()
+        self.opCodes.Clear()
+        self.parenMarks.Clear()
+        self.newEntry = true
+        self.awaitingOperand = false
+        self.operandReady = false
+        self.State = reason
+    }
+
+    fn toRadians(self, value f64) f64 {
+        if isDegrees(self.Angle) return value * num.Pi() / 180.0
+        value
+    }
+
+    fn buildExpression(self) String {
+        var built = ""
+        var mark = 0
+        var at = 0
+        const count = self.opCodes.Len()
+        while at <= count {
+            while mark < self.parenMarks.Len() {
+                if col.IntAt(self.parenMarks, mark) != at break
+                built += "("
+                mark += 1
+            }
+            if at < count {
+                built += FormatNumber(self.opValues.At(at))
+                built += " "
+                built += Symbol(col.IntAt(self.opCodes, at))
+                built += " "
+            }
+            at += 1
+        }
+        built
+    }
+}
+
+// Creates an engine showing 0, in degrees.
+fn NewEngine() Engine {
+    Engine {
+        Display = "0"
+        History = ""
+        State = .Clean
+        Angle = .Degrees
+        Memory = 0.0
+        opValues = num.NewNumbers()
+        opCodes = col.NewVec<i32>()
+        parenMarks = col.NewVec<i32>()
+        Log = texts.NewList()
+        newEntry = true
+        awaitingOperand = false
+        operandReady = false
+        exactValue = 0.0
+        exactValid = false
+    }
+}
