@@ -1,0 +1,172 @@
+package main
+
+import reals
+import sinty
+import sit
+import std.text
+import texts
+
+fn separator() String {
+    " = "
+}
+
+fn separatorAt(entry String) Option<u64> {
+    var found Option<u64> = .None
+    var from u64 = 0
+    var searching = true
+    while searching {
+        const rest = texts.Slice(entry, from, text.ByteLen(entry))
+        match text.Find(rest, separator()) {
+            Some(at): {
+                found = .Some(from + at)
+                from += at + 3
+            }
+            None: {
+                searching = false
+            }
+        }
+    }
+    found
+}
+
+fn expressionOf(entry String) String {
+    match separatorAt(entry) {
+        Some(at): texts.Slice(entry, 0, at)
+        None: text.Copy(entry)
+    }
+}
+
+fn resultTextOf(entry String) String {
+    match separatorAt(entry) {
+        Some(at): texts.Slice(entry, at + 3, text.ByteLen(entry))
+        None: ""
+    }
+}
+
+// Turns a logged line into a spreadsheet formula.
+fn formulaOf(entry String) String {
+    var formula = expressionOf(entry)
+    formula = texts.Replace(formula, "−", "-")
+    formula = texts.Replace(formula, "×", "*")
+    formula = texts.Replace(formula, "÷", "/")
+    formula = texts.Replace(formula, " ", "")
+    "=" + formula
+}
+
+fn resultOf(entry String) f64 {
+    reals.Scan(resultTextOf(entry)).Value
+}
+
+fn pixel(value f64) i32 {
+    const whole = i32.From(reals.Whole(value)) else {
+        return 0
+    }
+    whole
+}
+
+// Reads a number copied from elsewhere: a comma as decimal separator,
+// and any grouping such as spaces or apostrophes, are accepted.
+fn parsePasted(pasted String) Option<f64> {
+    var kept = ""
+    var at u64 = 0
+    const length = text.ByteLen(pasted)
+    while at < length {
+        const byte = texts.ByteAt(pasted, at)
+        const piece = texts.Slice(pasted, at, at + 1)
+        at += 1
+        if byte == 44 {
+            kept += "."
+            continue
+        }
+        const digit = byte >= 48 && byte <= 57
+        const sign = byte == 46 || byte == 45 || byte == 43
+        const exponent = byte == 101 || byte == 69
+        if digit || sign || exponent {
+            kept += piece
+        }
+    }
+    if kept == "" return .None
+    const scanned = reals.Scan(kept)
+    if scanned.Used != text.ByteLen(kept) return .None
+    .Some(scanned.Value)
+}
+
+fn emptyRow() sit.ListBoxRow {
+    const label = sit.NewLabel(tr("No calculations yet"))
+    label.AddCssClass("dim-label")
+    label.SetMarginTop(12)
+    label.SetMarginBottom(12)
+    const row = sit.NewListBoxRow()
+    row.SetChild(label)
+    row.SetActivatable(false)
+    row
+}
+
+fn logMenu(label sit.Label, entry String, x f64, y f64) void {
+    const menu = sinty.NewContextMenu(label)
+    menu.PointAt(pixel(x), pixel(y))
+    const target = label.Pointer()
+    const result = resultTextOf(entry)
+    menu.AddItem(
+        tr("Copy Result"),
+        "edit-copy-symbolic",
+        fn() void capture(target, $result) {
+            sinty.CopyText(sit.LabelFrom(target, false), result)
+        }
+    )
+    const formula = formulaOf(entry)
+    menu.AddItem(
+        tr("Copy as Formula"),
+        "x-office-spreadsheet-symbolic",
+        fn() void capture(target, $formula) {
+            sinty.CopyText(sit.LabelFrom(target, false), formula)
+        }
+    )
+    menu.Popup()
+}
+
+fn logRow(entry String) sit.ListBoxRow {
+    const label = sit.NewLabel(entry)
+    label.SetHalign(.End)
+    label.SetMarginTop(6)
+    label.SetMarginBottom(6)
+    label.SetMarginStart(12)
+    label.SetMarginEnd(12)
+    const click = sit.NewGestureClick()
+    click.SetButton(3)
+    const pointer = label.Pointer()
+    const kept = text.Copy(entry)
+    discard click.ConnectPressed(
+        fn(count i32, x f64, y f64) void capture(pointer, $kept) {
+            discard count
+            logMenu(sit.LabelFrom(pointer, false), kept, x, y)
+        }
+    )
+    label.AddController(click)
+    const formula = formulaOf(entry)
+    discard sinty.AttachTextDragSource(
+        label,
+        fn() String capture($formula) {
+            text.Copy(formula)
+        }
+    )
+    const row = sit.NewListBoxRow()
+    row.SetName(entry)
+    row.SetChild(label)
+    row
+}
+
+// Lists the past calculations, newest first: the last result is the one
+// most often reused.
+fn fillLog(list sit.ListBox, log texts.List) void {
+    list.RemoveAll()
+    if log.Len() == 0 {
+        list.Append(emptyRow())
+        return
+    }
+    var index = log.Len()
+    while index > 0 {
+        index -= 1
+        list.Append(logRow(log.At(index)))
+    }
+}

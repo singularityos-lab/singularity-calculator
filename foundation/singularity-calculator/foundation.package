@@ -1,0 +1,20 @@
+format foundation.package/v1
+name singularity-calculator
+version 0.1.0
+language 1
+fcs strict
+target linux
+source src
+test_source tests
+dependency calculator 0.1.0 path ../calculator
+dependency sinty ^0.1.1 registry foundation
+dependency sinty.i18n ^0.1.2 registry foundation
+dependency sinty.numeric ^0.1.0 registry foundation
+dependency sinty.collections ^0.1.0 registry foundation
+dependency sit ^0.1.4 registry foundation
+dependency sit.glib ^0.1.5 registry foundation
+dependency sit.gobject ^0.1.0 registry foundation
+dependency sit.gio ^0.1.1 registry foundation
+dependency sit.display ^0.1.0 registry foundation
+dependency texts ^0.1.13 registry foundation
+dependency reals ^0.1.4 registry foundation

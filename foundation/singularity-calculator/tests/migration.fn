@@ -1,0 +1,47 @@
+package main
+
+import calculator as calc
+import sinty
+
+test "/calculator/migration/engine-survives-the-move" {
+    var e = calc.NewEngine()
+    e.Angle = .Radians
+    e.AppendDigit("2")
+    e.SetOperation(.Add)
+    e.OpenParen()
+    e.AppendDigit("3")
+    e.SetOperation(.Multiply)
+    e.AppendDigit("4")
+    e.MemoryAdd()
+    const saved = engineVariant(e.Snapshot())
+    expect(saved.Is(engineStateType()))
+    const read = engineFrom(saved)
+    match read {
+        Some(state): {
+            var resumed = calc.NewEngine()
+            resumed.Restore(state)
+            expect(resumed.Display == "4")
+            expect(resumed.History == e.History)
+            expect(calc.AngleCode(resumed.Angle) == calc.AngleCode(.Radians))
+            expect(resumed.Memory == 4.0)
+            expect(resumed.ParenDepth() == 1)
+            resumed.CloseParen()
+            resumed.Equals()
+            expect(resumed.Display == "14")
+        }
+        None: {
+            expect(false)
+        }
+    }
+}
+
+test "/calculator/migration/rejects-foreign-state" {
+    const read = engineFrom(sinty.VariantText("not an engine"))
+    match read {
+        Some(state): {
+            discard state
+            expect(false)
+        }
+        None: {}
+    }
+}

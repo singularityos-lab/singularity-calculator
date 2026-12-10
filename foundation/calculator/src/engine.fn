@@ -556,6 +556,44 @@ struct Engine {
         self.Log = texts.NewList()
     }
 
+    // Captures the whole state, to resume it later with Restore.
+    fn Snapshot(self) EngineState {
+        EngineState {
+            Display = text.Copy(self.Display)
+            History = text.Copy(self.History)
+            State = self.State
+            Angle = self.Angle
+            Memory = self.Memory
+            PendingValues = self.opValues.Copy()
+            PendingCodes = copyInts(self.opCodes)
+            Marks = copyInts(self.parenMarks)
+            Log = copyTexts(self.Log)
+            NewEntry = self.newEntry
+            AwaitingOperand = self.awaitingOperand
+            OperandReady = self.operandReady
+            ExactValue = self.exactValue
+            ExactValid = self.exactValid
+        }
+    }
+
+    // Resumes a state captured by Snapshot.
+    fn Restore(&self, state EngineState) void {
+        self.Display = text.Copy(state.Display)
+        self.History = text.Copy(state.History)
+        self.State = state.State
+        self.Angle = state.Angle
+        self.Memory = state.Memory
+        self.opValues = state.PendingValues.Copy()
+        self.opCodes = copyInts(state.PendingCodes)
+        self.parenMarks = copyInts(state.Marks)
+        self.Log = copyTexts(state.Log)
+        self.newEntry = state.NewEntry
+        self.awaitingOperand = state.AwaitingOperand
+        self.operandReady = state.OperandReady
+        self.exactValue = state.ExactValue
+        self.exactValid = state.ExactValid
+    }
+
     fn currentBarrier(self) i32 {
         const depth = self.parenMarks.Len()
         if depth == 0 return 0

@@ -1,0 +1,60 @@
+package calculator
+
+import sinty.collections as col
+import sinty.numeric as num
+import std.text
+import texts
+
+// Holds everything the engine needs to resume where it stopped, such as
+// when its window moves to another device.
+struct EngineState {
+    // Holds the entry buffer.
+    Display String
+    // Holds the pending expression.
+    History String
+    // Holds the error state.
+    State Status
+    // Holds the unit trigonometric functions read angles in.
+    Angle AngleUnit
+    // Holds the memory register.
+    Memory f64
+    // Holds the left operand of every pending operator, oldest first.
+    PendingValues num.Numbers
+    // Holds every pending operator, as OperationCode gives it.
+    PendingCodes col.Vec<i32>
+    // Holds, for every open parenthesis, how many operators were
+    // pending when it opened.
+    Marks col.Vec<i32>
+    // Holds the past calculations, oldest first.
+    Log texts.List
+    // Tells whether the next digit starts a new entry.
+    NewEntry bool
+    // Tells whether an operator waits for its right operand.
+    AwaitingOperand bool
+    // Tells whether the entry holds a finished operand.
+    OperandReady bool
+    // Holds the full precision value behind the display.
+    ExactValue f64
+    // Tells whether ExactValue matches the display.
+    ExactValid bool
+}
+
+fn copyInts(list col.Vec<i32>) col.Vec<i32> {
+    var copied = col.NewVec<i32>()
+    var at = 0
+    while at < list.Len() {
+        copied.Push(col.IntAt(list, at))
+        at += 1
+    }
+    copied
+}
+
+fn copyTexts(list texts.List) texts.List {
+    var copied = texts.NewList()
+    var at = 0
+    while at < list.Len() {
+        copied.Append(text.Copy(list.At(at)))
+        at += 1
+    }
+    copied
+}

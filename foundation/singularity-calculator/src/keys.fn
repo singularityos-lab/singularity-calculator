@@ -1,0 +1,274 @@
+package main
+
+import calculator as calc
+import texts
+
+fn keyDigit(digit u64) u64 {
+    keyBase() + digit
+}
+
+fn keyDot() u64 {
+    keyBase() + 10
+}
+
+fn keyOperation(op calc.Operation) u64 {
+    const offset u64 = match op {
+        Nothing: 0
+        Add: 11
+        Subtract: 12
+        Multiply: 13
+        Divide: 14
+        Power: 15
+    }
+    if offset == 0 return 0
+    keyBase() + offset
+}
+
+fn keyOpen() u64 {
+    keyBase() + 16
+}
+
+fn keyClose() u64 {
+    keyBase() + 17
+}
+
+fn keyEquals() u64 {
+    keyBase() + 18
+}
+
+fn keyClear() u64 {
+    keyBase() + 19
+}
+
+fn keyBackspace() u64 {
+    keyBase() + 20
+}
+
+fn keyPercent() u64 {
+    keyBase() + 21
+}
+
+fn keyNegate() u64 {
+    keyBase() + 22
+}
+
+fn keyFunction(func calc.Function) u64 {
+    const offset u64 = match func {
+        Sin: 23
+        Cos: 24
+        Tan: 25
+        Log10: 26
+        Ln: 27
+        Sqrt: 28
+        Factorial: 29
+        Square: 30
+        Reciprocal: 31
+    }
+    keyBase() + offset
+}
+
+fn keyPi() u64 {
+    keyBase() + 32
+}
+
+fn keyE() u64 {
+    keyBase() + 33
+}
+
+fn keyMemoryClear() u64 {
+    keyBase() + 34
+}
+
+fn keyMemoryRecall() u64 {
+    keyBase() + 35
+}
+
+fn keyMemoryAdd() u64 {
+    keyBase() + 36
+}
+
+fn keyMemorySubtract() u64 {
+    keyBase() + 37
+}
+
+fn keyAllClear() u64 {
+    keyBase() + 38
+}
+
+fn controlMask() u32 {
+    4
+}
+
+fn digitOf(value u32) u64 {
+    var base u32 = 0
+    if value >= 48 && value <= 57 {
+        base = 48
+    }
+    if value >= 65456 && value <= 65465 {
+        base = 65456
+    }
+    if base == 0 return 100
+    u64.From(value - base)
+}
+
+// Turns a key press into a message, as the keypad would send it, or 0
+// to let the key through.
+fn keyMessage(value u32, state u32) u64 {
+    if (state & controlMask()) != 0 return controlKey(value)
+    const digit = digitOf(value)
+    if digit < 10 return keyDigit(digit)
+    const operation = operationKey(value)
+    if operation != 0 return operation
+    editKey(value)
+}
+
+fn controlKey(value u32) u64 {
+    if value == 99 || value == 67 return copyCode()
+    if value == 118 || value == 86 return pasteCode()
+    0
+}
+
+fn operationKey(value u32) u64 {
+    if value == 43 || value == 65451 return keyOperation(.Add)
+    if value == 45 || value == 65453 return keyOperation(.Subtract)
+    if value == 42 || value == 65450 return keyOperation(.Multiply)
+    if value == 47 || value == 65455 return keyOperation(.Divide)
+    if value == 94 return keyOperation(.Power)
+    if value == 33 return keyFunction(.Factorial)
+    if value == 37 return keyPercent()
+    0
+}
+
+fn editKey(value u32) u64 {
+    if value == 46 || value == 65454 || value == 44 || value == 65452 {
+        return keyDot()
+    }
+    if value == 40 return keyOpen()
+    if value == 41 return keyClose()
+    if value == 65293 || value == 65421 || value == 61 || value == 65469 {
+        return keyEquals()
+    }
+    if value == 65307 || value == 65535 return keyClear()
+    if value == 65288 return keyBackspace()
+    0
+}
+
+// Runs a keypad message on the engine.
+fn runKey(&e calc.Engine, code u64) void {
+    const index = code - keyBase()
+    if index < 10 {
+        e.AppendDigit(texts.FormatUnsigned(index, 10))
+        return
+    }
+    if index == 10 {
+        e.AppendDot()
+        return
+    }
+    if index > 10 && index < 16 {
+        const op = i32.From(index - 10) else {
+            return
+        }
+        e.SetOperation(calc.OperationOf(op))
+        return
+    }
+    if index >= 23 && index <= 31 {
+        e.ApplyFunction(functionAt(index))
+        return
+    }
+    runCommand(&e, index)
+}
+
+fn functionAt(index u64) calc.Function {
+    if index < 27 return trigonometryAt(index)
+    if index == 27 return .Ln
+    if index == 28 return .Sqrt
+    if index == 29 return .Factorial
+    if index == 30 return .Square
+    .Reciprocal
+}
+
+fn trigonometryAt(index u64) calc.Function {
+    if index == 23 return .Sin
+    if index == 24 return .Cos
+    if index == 25 return .Tan
+    .Log10
+}
+
+fn runCommand(&e calc.Engine, index u64) void {
+    if index < 20 {
+        runEntry(&e, index)
+        return
+    }
+    if index < 32 {
+        runEdit(&e, index)
+        return
+    }
+    runMemory(&e, index)
+}
+
+fn runEntry(&e calc.Engine, index u64) void {
+    if index == 16 {
+        e.OpenParen()
+        return
+    }
+    if index == 17 {
+        e.CloseParen()
+        return
+    }
+    if index == 18 {
+        e.Equals()
+        return
+    }
+    if index == 19 {
+        e.Clear()
+    }
+}
+
+fn runEdit(&e calc.Engine, index u64) void {
+    if index == 20 {
+        e.Backspace()
+        return
+    }
+    if index == 21 {
+        e.Percent()
+        return
+    }
+    if index == 22 {
+        e.Negate()
+    }
+}
+
+fn runMemory(&e calc.Engine, index u64) void {
+    if index == 32 {
+        e.AppendPi()
+        return
+    }
+    if index == 33 {
+        e.AppendE()
+        return
+    }
+    if index == 34 {
+        e.MemoryClear()
+        return
+    }
+    if index == 35 {
+        e.MemoryRecall()
+        return
+    }
+    runMemoryChange(&e, index)
+}
+
+fn runMemoryChange(&e calc.Engine, index u64) void {
+    if index == 36 {
+        e.MemoryAdd()
+        return
+    }
+    if index == 37 {
+        e.MemorySubtract()
+        return
+    }
+    if index != 38 return
+    e.Clear()
+    e.MemoryClear()
+    e.ClearLog()
+}

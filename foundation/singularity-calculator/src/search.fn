@@ -1,0 +1,68 @@
+package main
+
+import calculator as calc
+import sinty
+import texts
+
+fn conversionId() String {
+    "conversion"
+}
+
+fn convertedText(&a app) String {
+    calc.FormatUnitNumber(a.converter.Converted, 6) + " " +
+        a.converter.ToSymbol
+}
+
+fn copyConversion(&a app, call sinty.SearchCall) void {
+    var converter = calc.NewUnitConverter()
+    if !converter.Parse(texts.Join(call.Terms, " ")) {
+        sinty.ReplySearchDone(call)
+        return
+    }
+    sinty.ReplySearchCopy(
+        call,
+        calc.FormatUnitNumber(converter.Converted, 12),
+        false,
+        0
+    )
+}
+
+fn handleSearch(&a app, call sinty.SearchCall) void {
+    if call.Method == "GetInitialResultSet" ||
+        call.Method == "GetSubsearchResultSet" {
+        a.converted = a.converter.Parse(texts.Join(call.Terms, " "))
+        var ids = texts.NewList()
+        if a.converted {
+            ids.Append(conversionId())
+        }
+        sinty.ReplySearchResults(call, ids)
+        return
+    }
+    if call.Method == "GetResultMetas" {
+        var metas = sinty.NewSearchMetas()
+        const wanted = call.Ids.Len() > 0 && call.Ids.At(0) == conversionId()
+        if a.converted && wanted {
+            var actions = sinty.NewSearchActions()
+            actions.Add("copy", tr("Copy"), "edit-copy-symbolic")
+            metas.AddWithActions(
+                sinty.SearchMeta {
+                Id = conversionId()
+                Name = convertedText(&a)
+                Description = calc.FormatUnitNumber(a.converter.Value, 12) +
+                    " " + a.converter.FromSymbol + " = " +
+                    convertedText(&a)
+                Icon = applicationId()
+                Score = 100.0
+            },
+                &actions
+            )
+        }
+        sinty.ReplySearchMetas(call, &metas)
+        return
+    }
+    if call.Method == "ActivateResult" || call.Method == "ActivateAction" {
+        copyConversion(&a, call)
+        return
+    }
+    sinty.ReplySearchDone(call)
+}

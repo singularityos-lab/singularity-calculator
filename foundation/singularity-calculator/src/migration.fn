@@ -1,0 +1,134 @@
+package main
+
+import calculator as calc
+import sinty
+import sinty.collections as col
+import sinty.numeric as num
+import sit
+
+fn engineStateType() String {
+    "(ssiida(di)aiasbbbdb)"
+}
+
+fn engineVariant(state calc.EngineState) sinty.Variant {
+    var pending = sinty.NewVariantBuilder("a(di)")
+    var index = 0
+    while index < state.PendingValues.Len() {
+        pending.Add(
+            sinty.VariantTuple2(
+                sinty.VariantDouble(state.PendingValues.At(index)),
+                sinty.VariantInt32(col.IntAt(state.PendingCodes, index))
+            )
+        )
+        index += 1
+    }
+    var marks = sinty.NewVariantBuilder("ai")
+    index = 0
+    while index < state.Marks.Len() {
+        marks.Add(sinty.VariantInt32(col.IntAt(state.Marks, index)))
+        index += 1
+    }
+    var tuple = sinty.NewVariantBuilder(engineStateType())
+    tuple.Add(sinty.VariantText(state.Display))
+    tuple.Add(sinty.VariantText(state.History))
+    tuple.Add(sinty.VariantInt32(calc.StatusCode(state.State)))
+    tuple.Add(sinty.VariantInt32(calc.AngleCode(state.Angle)))
+    tuple.Add(sinty.VariantDouble(state.Memory))
+    tuple.Add(pending.End())
+    tuple.Add(marks.End())
+    tuple.Add(sinty.VariantStrings(state.Log))
+    tuple.Add(sinty.VariantBool(state.NewEntry))
+    tuple.Add(sinty.VariantBool(state.AwaitingOperand))
+    tuple.Add(sinty.VariantBool(state.OperandReady))
+    tuple.Add(sinty.VariantDouble(state.ExactValue))
+    tuple.Add(sinty.VariantBool(state.ExactValid))
+    tuple.End()
+}
+
+fn engineFrom(saved sinty.Variant) Option<calc.EngineState> {
+    if !saved.Is(engineStateType()) return .None
+    var values = num.NewNumbers()
+    var codes = col.NewVec<i32>()
+    const pending = saved.At(5)
+    var index = 0
+    while index < pending.Len() {
+        const entry = pending.At(index)
+        values.Push(entry.At(0).Double())
+        codes.Push(entry.At(1).Int32())
+        index += 1
+    }
+    var marks = col.NewVec<i32>()
+    const saving = saved.At(6)
+    index = 0
+    while index < saving.Len() {
+        marks.Push(saving.At(index).Int32())
+        index += 1
+    }
+    .Some(calc.EngineState {
+        Display = saved.At(0).Text()
+        History = saved.At(1).Text()
+        State = calc.StatusOf(saved.At(2).Int32())
+        Angle = calc.AngleOf(saved.At(3).Int32())
+        Memory = saved.At(4).Double()
+        PendingValues = $values
+        PendingCodes = $codes
+        Marks = $marks
+        Log = saved.At(7).Strings()
+        NewEntry = saved.At(8).Bool()
+        AwaitingOperand = saved.At(9).Bool()
+        OperandReady = saved.At(10).Bool()
+        ExactValue = saved.At(11).Double()
+        ExactValid = saved.At(12).Bool()
+    })
+}
+
+fn windowData(&a app) sinty.Variant {
+    var data = sinty.NewVariantBuilder("a{sv}")
+    data.AddEntry("engine", engineVariant(a.engine.Snapshot()))
+    data.AddEntry("advanced", sinty.VariantBool(a.advanced))
+    data.End()
+}
+
+fn isCalculatorWindow(&a app, window sit.Window) bool {
+    match takeView(&a) {
+        Some(found): {
+            const same = found.shell.Window.Pointer() == window.Pointer()
+            a.ui = .Some($found)
+            return same
+        }
+        None: {
+            return false
+        }
+    }
+}
+
+fn rebuildWindow(&a app, data sinty.Variant) sit.Window {
+    closeWindow(&a)
+    match data.Lookup("engine") {
+        Some(saved): {
+            match engineFrom(saved) {
+                Some(state): {
+                    a.engine.Restore(state)
+                }
+                None: {}
+            }
+        }
+        None: {}
+    }
+    const made = newView(a.application, a.emitter)
+    a.advanced = data.LookupBool("advanced", false)
+    showMode(made, a.advanced)
+    showAngle(made, a.engine.Angle)
+    paint(a.engine, made)
+    a.open = true
+    const window = sit.WindowFrom(made.shell.Window.Pointer(), false)
+    a.ui = .Some($made)
+    window
+}
+
+fn forgetWindow(&a app, window sit.Window) void {
+    if !isCalculatorWindow(&a, window) return
+    discard takeView(&a)
+    a.open = false
+    a.advanced = false
+}

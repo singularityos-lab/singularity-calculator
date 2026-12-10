@@ -1,0 +1,518 @@
+package main
+
+import calculator as calc
+import sinty
+import sinty.i18n
+import sit
+import sit.gio
+import std.text
+import texts
+
+fn domainName() String {
+    "singularity-calculator"
+}
+
+fn tr(message String) String {
+    i18n.TrIn(domainName(), message)
+}
+
+// Holds the widgets of the calculator window.
+struct calculatorView {
+    shell sinty.AppWindow
+    main sit.Box
+    display sit.Label
+    history sit.Label
+    basic sit.Grid
+    advanced sit.Grid
+    modeBubble sit.Button
+    memory sit.Label
+    angle sit.Label
+    logList sit.ListBox
+    modeAction sinty.ChoiceAction
+    angleAction sinty.ChoiceAction
+}
+
+fn newKeypad(spacing u32) sit.Grid {
+    const grid = sit.NewGrid()
+    grid.SetColumnSpacing(spacing)
+    grid.SetRowSpacing(spacing)
+    grid.SetRowHomogeneous(true)
+    grid.SetColumnHomogeneous(true)
+    grid.AddCssClass("calculator-keypad")
+    grid
+}
+
+fn addKey(
+    grid sit.Grid,
+    label String,
+    description String,
+    column i32,
+    row i32,
+    style String,
+    emitter sinty.Emitter,
+    code u64
+) sit.Button {
+    const button = sit.NewButtonWithLabel(label)
+    button.AddCssClass("calc-btn")
+    button.AddCssClass(style)
+    sit.UpdateAccessibleText(button, .Label, description)
+    discard button.ConnectClicked(emitter.Handler(code))
+    grid.Attach(button, column, row, 1, 1)
+    button
+}
+
+fn addDigitRow(
+    grid sit.Grid,
+    first u64,
+    row i32,
+    emitter sinty.Emitter
+) void {
+    var column = 0
+    while column < 3 {
+        const offset = u64.From(column) else {
+            return
+        }
+        const digit = first + offset
+        const label = texts.FormatUnsigned(digit, 10)
+        const button = addKey(
+            grid,
+            label,
+            label,
+            column,
+            row,
+            "num-btn",
+            emitter,
+            keyDigit(digit)
+        )
+        if digit == 5 {
+            sinty.FocusSetPrimary(button, true)
+        }
+        column += 1
+    }
+}
+
+fn fillBasic(grid sit.Grid, emitter sinty.Emitter) void {
+    const e = emitter
+    discard addKey(grid, "C", tr("Clear"), 0, 0, "func-btn", e, keyClear())
+    discard addKey(
+        grid,
+        "⌫",
+        tr("Backspace"),
+        1,
+        0,
+        "func-btn",
+        e,
+        keyBackspace()
+    )
+    discard addKey(grid, "%", tr("Percent"), 2, 0, "func-btn", e, keyPercent())
+    discard addKey(
+        grid,
+        "÷",
+        tr("Divide"),
+        3,
+        0,
+        "op-btn",
+        e,
+        keyOperation(.Divide)
+    )
+    addDigitRow(grid, 7, 1, e)
+    discard addKey(
+        grid,
+        "×",
+        tr("Multiply"),
+        3,
+        1,
+        "op-btn",
+        e,
+        keyOperation(.Multiply)
+    )
+    addDigitRow(grid, 4, 2, e)
+    discard addKey(
+        grid,
+        "−",
+        tr("Subtract"),
+        3,
+        2,
+        "op-btn",
+        e,
+        keyOperation(.Subtract)
+    )
+    addDigitRow(grid, 1, 3, e)
+    discard addKey(grid, "+", tr("Add"), 3, 3, "op-btn", e, keyOperation(.Add))
+    discard addKey(grid, "0", tr("Zero"), 0, 4, "num-btn", e, keyDigit(0))
+    discard addKey(
+        grid,
+        ".",
+        tr("Decimal point"),
+        1,
+        4,
+        "num-btn",
+        e,
+        keyDot()
+    )
+    discard addKey(grid, "±", tr("Negate"), 2, 4, "func-btn", e, keyNegate())
+    discard addKey(
+        grid,
+        "=",
+        tr("Equals"),
+        3,
+        4,
+        "suggested-action",
+        e,
+        keyEquals()
+    )
+}
+
+fn functionKey(
+    grid sit.Grid,
+    label String,
+    description String,
+    column i32,
+    row i32,
+    emitter sinty.Emitter,
+    func calc.Function
+) void {
+    discard addKey(
+        grid,
+        label,
+        description,
+        column,
+        row,
+        "func-btn",
+        emitter,
+        keyFunction(func)
+    )
+}
+
+fn commandKey(
+    grid sit.Grid,
+    label String,
+    description String,
+    column i32,
+    row i32,
+    emitter sinty.Emitter,
+    code u64
+) void {
+    discard addKey(
+        grid,
+        label,
+        description,
+        column,
+        row,
+        "func-btn",
+        emitter,
+        code
+    )
+}
+
+fn operatorKey(
+    grid sit.Grid,
+    label String,
+    description String,
+    column i32,
+    row i32,
+    emitter sinty.Emitter,
+    op calc.Operation
+) void {
+    discard addKey(
+        grid,
+        label,
+        description,
+        column,
+        row,
+        "op-btn",
+        emitter,
+        keyOperation(op)
+    )
+}
+
+fn angleButton(emitter sinty.Emitter, label sit.Label) sit.Button {
+    const button = sit.NewButton()
+    button.AddCssClass("calc-btn")
+    button.AddCssClass("func-btn")
+    button.SetChild(label)
+    sit.UpdateAccessibleText(
+        button,
+        .Label,
+        tr("Toggle degrees or radians")
+    )
+    discard button.ConnectClicked(emitter.Handler(angleToggleCode()))
+    button
+}
+
+fn fillAdvanced(grid sit.Grid, emitter sinty.Emitter, angle sit.Button) void {
+    const e = emitter
+    commandKey(grid, "MC", tr("Memory clear"), 0, 0, e, keyMemoryClear())
+    commandKey(grid, "MR", tr("Memory recall"), 1, 0, e, keyMemoryRecall())
+    commandKey(grid, "M+", tr("Memory add"), 2, 0, e, keyMemoryAdd())
+    commandKey(
+        grid,
+        "M−",
+        tr("Memory subtract"),
+        3,
+        0,
+        e,
+        keyMemorySubtract()
+    )
+    grid.Attach(angle, 4, 0, 1, 1)
+    functionKey(grid, "sin", tr("Sine"), 0, 1, e, .Sin)
+    functionKey(grid, "cos", tr("Cosine"), 1, 1, e, .Cos)
+    functionKey(grid, "tan", tr("Tangent"), 2, 1, e, .Tan)
+    functionKey(grid, "log", tr("Base 10 logarithm"), 3, 1, e, .Log10)
+    functionKey(grid, "ln", tr("Natural logarithm"), 4, 1, e, .Ln)
+    commandKey(grid, "(", tr("Open parenthesis"), 0, 2, e, keyOpen())
+    commandKey(grid, ")", tr("Close parenthesis"), 1, 2, e, keyClose())
+    discard addKey(
+        grid,
+        "^",
+        tr("Power"),
+        2,
+        2,
+        "func-btn",
+        e,
+        keyOperation(.Power)
+    )
+    functionKey(grid, "√", tr("Square root"), 3, 2, e, .Sqrt)
+    functionKey(grid, "!", tr("Factorial"), 4, 2, e, .Factorial)
+    functionKey(grid, "x²", tr("Square"), 0, 3, e, .Square)
+    functionKey(grid, "1÷x", tr("Reciprocal"), 1, 3, e, .Reciprocal)
+    commandKey(grid, "e", tr("Euler's number"), 2, 3, e, keyE())
+    commandKey(grid, "π", tr("Pi"), 3, 3, e, keyPi())
+    commandKey(grid, "%", tr("Percent"), 4, 3, e, keyPercent())
+    addDigitRow(grid, 7, 4, e)
+    operatorKey(grid, "÷", tr("Divide"), 3, 4, e, .Divide)
+    commandKey(grid, "C", tr("Clear"), 4, 4, e, keyClear())
+    addDigitRow(grid, 4, 5, e)
+    operatorKey(grid, "×", tr("Multiply"), 3, 5, e, .Multiply)
+    commandKey(grid, "⌫", tr("Backspace"), 4, 5, e, keyBackspace())
+    addDigitRow(grid, 1, 6, e)
+    operatorKey(grid, "−", tr("Subtract"), 3, 6, e, .Subtract)
+    commandKey(grid, "±", tr("Negate"), 4, 6, e, keyNegate())
+    discard addKey(grid, "0", tr("Zero"), 0, 7, "num-btn", e, keyDigit(0))
+    discard addKey(
+        grid,
+        ".",
+        tr("Decimal point"),
+        1,
+        7,
+        "num-btn",
+        e,
+        keyDot()
+    )
+    operatorKey(grid, "+", tr("Add"), 2, 7, e, .Add)
+    discard addKey(
+        grid,
+        "=",
+        tr("Equals"),
+        3,
+        7,
+        "suggested-action",
+        e,
+        keyEquals()
+    )
+    commandKey(grid, "AC", tr("All clear"), 4, 7, e, keyAllClear())
+}
+
+fn newLogPopover(emitter sinty.Emitter) sit.Popover {
+    const popover = sit.NewPopover()
+    discard popover.ConnectShow(emitter.Handler(historyShownCode()))
+    popover
+}
+
+fn newLogList(emitter sinty.Emitter) sit.ListBox {
+    const list = sit.NewListBox()
+    list.SetSelectionMode(.None)
+    list.AddCssClass("boxed-list")
+    discard list.ConnectRowActivated(
+        fn(row sit.ListBoxRow) void capture(emitter) {
+            emitter.EmitWith(historyPickCode(), row)
+        }
+    )
+    list
+}
+
+fn displayText(label sit.Label) String {
+    if label.HasCssClass("error-text") return ""
+    label.GetText()
+}
+
+fn addWindowActions(
+    window sit.Window,
+    emitter sinty.Emitter
+) gio.ActionMap {
+    const map = gio.ActionMapFrom(window.Pointer(), false)
+    discard sinty.AddWindowAction(map, "copy", emitter, copyCode())
+    discard sinty.AddWindowAction(map, "paste", emitter, pasteCode())
+    discard sinty.AddWindowAction(map, "clear", emitter, clearCode())
+    discard sinty.AddWindowAction(map, "close", emitter, closeCode())
+    map
+}
+
+fn newView(
+    application sinty.Application,
+    emitter sinty.Emitter
+) calculatorView {
+    const shell = sinty.NewAppWindowFor(
+        application,
+        tr("Calculator"),
+        380,
+        680,
+        emitter,
+        windowCloseCode()
+    )
+    const modeBubble = shell.AddBubbleText(
+        tr("Basic"),
+        emitter,
+        modeToggleCode()
+    )
+    const logList = newLogList(emitter)
+    const scroller = sit.NewScrolledWindow()
+    scroller.SetPolicy(.Never, .Automatic)
+    scroller.SetChild(logList)
+    scroller.SetSizeRequest(280, 240)
+    const popover = newLogPopover(emitter)
+    popover.SetChild(scroller)
+    discard shell.AddBubbleMenu(
+        "document-open-recent-symbolic",
+        tr("Calculation history"),
+        popover
+    )
+    const memory = shell.AddBubbleLabel("M", true)
+    memory.SetVisible(false)
+    const main = sit.NewBox(.Vertical, 0)
+    main.AddCssClass("calculator-app")
+    const shown = sit.NewBox(.Vertical, 12)
+    shown.SetVexpand(true)
+    shown.SetValign(.End)
+    shown.AddCssClass("calculator-display")
+    const history = sit.NewLabel("")
+    history.SetHalign(.End)
+    history.AddCssClass("history-text")
+    history.SetEllipsize(.Start)
+    const display = sit.NewLabel("0")
+    display.SetHalign(.End)
+    display.AddCssClass("display-text")
+    display.SetSelectable(true)
+    display.SetEllipsize(.Start)
+    const read = display.Pointer()
+    discard sinty.AttachTextDragSource(
+        display,
+        fn() String capture(read) {
+            displayText(sit.LabelFrom(read, false))
+        }
+    )
+    shown.Append(history)
+    shown.Append(display)
+    main.Append(shown)
+    const basic = newKeypad(12)
+    fillBasic(basic, emitter)
+    const angle = sit.NewLabel(tr("Deg"))
+    const angleKey = angleButton(emitter, angle)
+    const advanced = newKeypad(8)
+    fillAdvanced(advanced, emitter, angleKey)
+    main.Append(basic)
+    shell.SetContent(main)
+    shell.OnKey(emitter, fn(value u32, state u32) u64 {
+        keyMessage(value, state)
+    })
+    const map = addWindowActions(shell.Window, emitter)
+    const modeAction = sinty.AddChoiceAction(
+        map,
+        "mode",
+        "basic",
+        emitter,
+        modeCode()
+    )
+    const angleAction = sinty.AddChoiceAction(
+        map,
+        "angle",
+        "degrees",
+        emitter,
+        angleCode()
+    )
+    angleAction.SetEnabled(false)
+    calculatorView {
+        shell = shell
+        main = main
+        display = display
+        history = history
+        basic = basic
+        advanced = advanced
+        modeBubble = modeBubble
+        memory = memory
+        angle = angle
+        logList = logList
+        modeAction = modeAction
+        angleAction = angleAction
+    }
+}
+
+fn statusText(status calc.Status) String {
+    match status {
+        Clean: tr("Error")
+        DivideByZero: tr("Cannot divide by zero")
+        DomainError: tr("Undefined for this value")
+        FactorialRange: tr("Factorial out of range")
+        Overflow: tr("Number too large")
+        Undefined: tr("Error")
+    }
+}
+
+fn toggleClass(widget sit.IsWidget, name String, wanted bool) void {
+    if wanted {
+        widget.AddCssClass(name)
+        return
+    }
+    widget.RemoveCssClass(name)
+}
+
+fn charCount(value String) u64 {
+    var count u64 = 0
+    var at u64 = 0
+    const length = text.ByteLen(value)
+    while at < length {
+        if (texts.ByteAt(value, at) & 192) != 128 {
+            count += 1
+        }
+        at += 1
+    }
+    count
+}
+
+fn paint(e calc.Engine, v calculatorView) void {
+    var shown = text.Copy(e.Display)
+    if e.HasError() {
+        shown = statusText(e.State)
+    }
+    v.display.SetLabel(shown)
+    toggleClass(v.display, "error-text", e.HasError())
+    const length = charCount(shown)
+    toggleClass(v.display, "display-xlong", length > 16)
+    toggleClass(v.display, "display-long", length > 10)
+    v.display.SetTooltipText("")
+    if length > 10 {
+        v.display.SetTooltipText(shown)
+    }
+    v.history.SetLabel(e.History)
+    v.memory.SetVisible(e.HasMemory())
+}
+
+fn showMode(v calculatorView, advanced bool) void {
+    v.modeAction.SetChoice("advanced" if advanced else "basic")
+    v.angleAction.SetEnabled(advanced)
+    if advanced {
+        v.modeBubble.SetLabel(tr("Advanced"))
+        v.main.Remove(v.basic)
+        v.main.Append(v.advanced)
+        return
+    }
+    v.modeBubble.SetLabel(tr("Basic"))
+    v.main.Remove(v.advanced)
+    v.main.Append(v.basic)
+}
+
+fn showAngle(v calculatorView, angle calc.AngleUnit) void {
+    const degrees = calc.AngleCode(angle) == 0
+    v.angle.SetLabel(if degrees { tr("Deg") } else { tr("Rad") })
+    v.angleAction.SetChoice("degrees" if degrees else "radians")
+}

@@ -1,0 +1,165 @@
+package main
+
+import calculator as calc
+import reals
+import sinty
+import std.json
+import std.text
+import texts
+
+fn installIntents(&agent sinty.AppAgent) void {
+    agent.AddIntent(
+        "calculator_evaluate",
+        "Compute an arithmetic expression exactly as Calculator does: + - * " +
+        "/ ^, parentheses, %, !, sin cos tan (degrees unless angle is " +
+        "radians), log, ln, sqrt, pi and e.",
+        expressionSchema(),
+        .Read
+    )
+    agent.AddIntent(
+        "calculator_convert",
+        "Convert a quantity between units of length, mass, temperature, " +
+        "volume, area, speed, time, data, energy or pressure.",
+        "{\"type\":\"object\",\"properties\":{\"value\":{\"type\":" +
+        "\"number\"},\"from\":{\"type\":\"string\"},\"to\":{\"type\":" +
+        "\"string\"}},\"required\":[\"value\",\"from\",\"to\"]}",
+        .Read
+    )
+    agent.AddIntent(
+        "calculator_history",
+        "The calculations done in the open Calculator window, oldest first, " +
+        "and what its display shows.",
+        "{\"type\":\"object\",\"properties\":{}}",
+        .Read
+    )
+    agent.AddIntent(
+        "calculator_show",
+        "Compute an expression and put the result on the Calculator " +
+        "display, opening the window if needed.",
+        expressionSchema(),
+        .Undoable
+    )
+}
+
+fn expressionSchema() String {
+    "{\"type\":\"object\",\"properties\":{\"expression\":{\"type\":" +
+        "\"string\"},\"angle\":{\"type\":\"string\",\"enum\":[\"degrees\"," +
+        "\"radians\"]}},\"required\":[\"expression\"]}"
+}
+
+fn number(value f64) String {
+    reals.Shortest(value)
+}
+
+fn unitOf(&arguments json.Object) calc.AngleUnit {
+    if sinty.AgentText(&arguments, "angle") == "radians" return .Radians
+    .Degrees
+}
+
+fn handleAgent(&a app, call sinty.AgentCall) void {
+    if !a.agent.Admit(call) return
+    if call.Method == "ListIntents" {
+        a.agent.ReplyList(call)
+        return
+    }
+    if call.Method == "Context" {
+        a.agent.ReplyContext(call, "")
+        return
+    }
+    if call.Method != "Invoke" {
+        sinty.FailUnknownIntent(call)
+        return
+    }
+    if a.agent.HandleBuiltin(call) return
+    handleIntent(&a, call)
+}
+
+fn handleIntent(&a app, call sinty.AgentCall) void {
+    var arguments = sinty.AgentArguments(call)
+    if call.Intent == "calculator_convert" {
+        intentConvert(call, &arguments)
+        return
+    }
+    if call.Intent == "calculator_history" {
+        intentHistory(&a, call)
+        return
+    }
+    const wanted = texts.TrimSpace(sinty.AgentText(&arguments, "expression"))
+    const evaluated = calc.Evaluate(wanted, unitOf(&arguments)) else failure {
+        sinty.FailIntent(call, .InvalidArgument, failure.Message)
+        return
+    }
+    if call.Intent == "calculator_evaluate" {
+        sinty.ReplyIntent(
+            call,
+            "{\"expression\":" + texts.JSONText(wanted) + ",\"result\":" +
+            texts.JSONText(calc.FormatNumber(evaluated.Value)) +
+            ",\"value\":" + number(evaluated.Value) + "}"
+        )
+        return
+    }
+    if call.Intent != "calculator_show" {
+        sinty.FailUnknownIntent(call)
+        return
+    }
+    showWindow(&a)
+    a.engine.Clear()
+    a.engine.SetValue(evaluated.Value)
+    render(&a)
+    const verified = a.engine.Display == calc.FormatNumber(evaluated.Value)
+    sinty.ReplyIntent(
+        call,
+        "{\"display\":" + texts.JSONText(a.engine.Display) +
+        ",\"verified\":" + ("true" if verified else "false") + "}"
+    )
+}
+
+fn intentConvert(call sinty.AgentCall, &arguments json.Object) void {
+    const value = reals.Scan(sinty.AgentRaw(&arguments, "value")).Value
+    const from = texts.TrimSpace(sinty.AgentText(&arguments, "from"))
+    const to = texts.TrimSpace(sinty.AgentText(&arguments, "to"))
+    var converter = calc.NewUnitConverter()
+    const query = calc.FormatNumber(value) + " " + from + " to " + to
+    if !converter.Parse(query) {
+        sinty.FailIntent(
+            call,
+            .InvalidArgument,
+            "cannot convert " + from + " to " + to
+        )
+        return
+    }
+    const line = calc.FormatUnitNumber(converter.Value, 12) + " " +
+        converter.FromSymbol + " = " +
+        calc.FormatUnitNumber(converter.Converted, 12) + " " +
+        converter.ToSymbol
+    sinty.ReplyIntent(
+        call,
+        "{\"value\":" + number(converter.Value) + ",\"from\":" +
+        texts.JSONText(converter.FromSymbol) + ",\"result\":" +
+        number(converter.Converted) + ",\"to\":" +
+        texts.JSONText(converter.ToSymbol) + ",\"text\":" +
+        texts.JSONText(line) + "}"
+    )
+}
+
+fn intentHistory(&a app, call sinty.AgentCall) void {
+    var lines = texts.NewList()
+    var index = 0
+    if a.open {
+        while index < a.engine.Log.Len() {
+            lines.Append(texts.JSONText(a.engine.Log.At(index)))
+            index += 1
+        }
+    }
+    var reply = "{\"open\":" + ("true" if a.open else "false") +
+        ",\"lines\":[" + texts.Join(lines, ",") + "]"
+    if a.open {
+        var shown = text.Copy(a.engine.Display)
+        if a.engine.HasError() {
+            shown = calc.StatusName(a.engine.State)
+        }
+        reply += ",\"display\":" + texts.JSONText(shown) + ",\"memory\":" +
+            number(a.engine.Memory)
+    }
+    sinty.ReplyIntent(call, reply + "}")
+}

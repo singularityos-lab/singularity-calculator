@@ -1,0 +1,93 @@
+package main
+
+fn activateCode() u64 {
+    1
+}
+
+fn commandLineCode() u64 {
+    2
+}
+
+fn windowCloseCode() u64 {
+    3
+}
+
+fn copyCode() u64 {
+    4
+}
+
+fn pasteCode() u64 {
+    5
+}
+
+fn pastedCode() u64 {
+    6
+}
+
+fn clearCode() u64 {
+    7
+}
+
+fn closeCode() u64 {
+    8
+}
+
+fn modeToggleCode() u64 {
+    9
+}
+
+fn modeCode() u64 {
+    10
+}
+
+fn angleCode() u64 {
+    11
+}
+
+fn angleToggleCode() u64 {
+    12
+}
+
+fn quitCode() u64 {
+    13
+}
+
+fn advancedModeCode() u64 {
+    14
+}
+
+fn settingsCode() u64 {
+    15
+}
+
+fn searchCallCode() u64 {
+    16
+}
+
+fn agentCallCode() u64 {
+    17
+}
+
+fn historyShownCode() u64 {
+    18
+}
+
+fn historyPickCode() u64 {
+    19
+}
+
+fn historyMenuCode() u64 {
+    20
+}
+
+fn migrationCallCode() u64 {
+    21
+}
+
+fn keyBase() u64 {
+    1000
+}
+
+fn isKey(code u64) bool {
+    code >= keyBase() && code < keyBase() + 100
+}

@@ -1,0 +1,510 @@
+package main
+
+import calculator as calc
+import sinty
+import sinty.i18n
+import sit
+import sit.gio
+import sit.gobject
+import std.path
+import std.process
+import std.text
+import texts
+
+fn applicationId() String {
+    "dev.sinty.calculator"
+}
+
+// Holds the application: the engine, the window when open, the search
+// conversion and the agent.
+struct app implements sinty.Migratable<app> {
+    emitter sinty.Emitter
+    application sinty.Application
+    agent sinty.AppAgent
+    engine calc.Engine
+    ui Option<calculatorView>
+    open bool
+    advanced bool
+    converter calc.UnitConverter
+    converted bool
+    quit bool
+
+    fn SaveModel(&self) sinty.Variant {
+        var model = sinty.NewVariantBuilder("a{sv}")
+        model.End()
+    }
+
+    fn RestoreModel(
+        &self,
+        model sinty.Variant
+    ) Result<void, sinty.MigrationError> {
+        discard model
+        .Ok
+    }
+
+    fn WindowKind(&self, window sit.Window) String {
+        if isCalculatorWindow(&self, window) return "calculator"
+        ""
+    }
+
+    fn SaveWindow(&self, window sit.Window) sinty.Variant {
+        discard window
+        windowData(&self)
+    }
+
+    fn RebuildWindow(
+        &self,
+        kind String,
+        data sinty.Variant
+    ) Option<sit.Window> {
+        if kind != "calculator" return .None
+        .Some(rebuildWindow(&self, data))
+    }
+
+    fn ReleaseWindow(&self, window sit.Window) void {
+        forgetWindow(&self, window)
+    }
+
+    fn MovedAway(&self) void {
+        if !self.open {
+            self.quit = true
+        }
+    }
+}
+
+fn more(entries texts.List, label String, detailed String) texts.List {
+    var grown = texts.NewList()
+    var index = 0
+    while index < entries.Len() {
+        grown.Append(text.Copy(entries.At(index)))
+        index += 1
+    }
+    grown.Append(text.Copy(label))
+    grown.Append(text.Copy(detailed))
+    grown
+}
+
+fn section(label String, detailed String) texts.List {
+    more(texts.NewList(), label, detailed)
+}
+
+fn appMenu() gio.Menu {
+    const menu = gio.NewMenu()
+    const file = gio.NewMenu()
+    const windows = more(
+        section(tr("Close Window"), "win.close"),
+        tr("Quit"),
+        "app.quit"
+    )
+    file.AppendSection("", sinty.MenuSection(windows))
+    menu.AppendSubmenu(tr("File"), file)
+    const editing = gio.NewMenu()
+    const clipboard = more(
+        section(tr("Copy"), "win.copy"),
+        tr("Paste"),
+        "win.paste"
+    )
+    editing.AppendSection("", sinty.MenuSection(clipboard))
+    const clear = section(tr("Clear All"), "win.clear")
+    editing.AppendSection("", sinty.MenuSection(clear))
+    const settings = section(tr("Settings"), "app.settings")
+    editing.AppendSection("", sinty.MenuSection(settings))
+    menu.AppendSubmenu(tr("Edit"), editing)
+    const shown = gio.NewMenu()
+    const modes = more(
+        section(tr("Basic"), "win.mode::basic"),
+        tr("Advanced"),
+        "win.mode::advanced"
+    )
+    shown.AppendSection("", sinty.MenuSection(modes))
+    const angles = more(
+        section(tr("Degrees"), "win.angle::degrees"),
+        tr("Radians"),
+        "win.angle::radians"
+    )
+    shown.AppendSection("", sinty.MenuSection(angles))
+    menu.AppendSubmenu(tr("View"), shown)
+    menu
+}
+
+fn addAppActions(&a app) void {
+    discard a.application.AddAction("quit", quitCode())
+    discard a.application.AddAction("advanced-mode", advancedModeCode())
+    discard a.application.AddAction("settings", settingsCode())
+    a.application.SetAccels("app.settings", ["<Control>comma"])
+    a.application.SetAccels("win.close", ["<Control>w"])
+    a.application.SetAccels("win.copy", ["<Control>c"])
+    a.application.SetAccels("win.paste", ["<Control>v"])
+    a.application.SetAccels("win.mode::basic", ["<Control>b"])
+    a.application.SetAccels("win.mode::advanced", ["<Control>m"])
+    a.application.SetMenubar(appMenu())
+}
+
+// Runs a step on the window when it is open.
+fn takeView(&a app) Option<calculatorView> {
+    replace a.ui with .None
+}
+
+fn render(&a app) void {
+    match takeView(&a) {
+        Some(found): {
+            paint(a.engine, found)
+            a.ui = .Some($found)
+        }
+        None: {}
+    }
+}
+
+fn showWindow(&a app) void {
+    match takeView(&a) {
+        Some(found): {
+            found.shell.Present()
+            a.ui = .Some($found)
+            return
+        }
+        None: {}
+    }
+    const made = newView(a.application, a.emitter)
+    a.advanced = false
+    showAngle(made, a.engine.Angle)
+    paint(a.engine, made)
+    made.shell.Present()
+    a.ui = .Some($made)
+    a.open = true
+}
+
+fn setAdvanced(&a app, advanced bool) void {
+    if advanced == a.advanced return
+    match takeView(&a) {
+        Some(found): {
+            a.advanced = advanced
+            showMode(found, advanced)
+            a.ui = .Some($found)
+        }
+        None: {}
+    }
+}
+
+fn setAngle(&a app, angle calc.AngleUnit) void {
+    a.engine.Angle = angle
+    match takeView(&a) {
+        Some(found): {
+            showAngle(found, angle)
+            a.ui = .Some($found)
+        }
+        None: {}
+    }
+}
+
+fn closeWindow(&a app) void {
+    match takeView(&a) {
+        Some(found): {
+            found.shell.Destroy()
+        }
+        None: {}
+    }
+    a.open = false
+    a.advanced = false
+}
+
+fn copyResult(&a app) void {
+    if a.engine.HasError() return
+    match takeView(&a) {
+        Some(found): {
+            sinty.CopyText(found.display, a.engine.Display)
+            a.ui = .Some($found)
+        }
+        None: {}
+    }
+}
+
+fn pasteNumber(&a app) void {
+    match takeView(&a) {
+        Some(found): {
+            sinty.PasteText(found.display, a.emitter, pastedCode())
+            a.ui = .Some($found)
+        }
+        None: {}
+    }
+}
+
+fn refreshLog(&a app) void {
+    match takeView(&a) {
+        Some(found): {
+            fillLog(found.logList, a.engine.Log)
+            a.ui = .Some($found)
+        }
+        None: {}
+    }
+}
+
+fn pickLog(&a app, entry String) void {
+    a.engine.SetValue(resultOf(entry))
+    match takeView(&a) {
+        Some(found): {
+            match found.logList.GetAncestor(sit.PopoverType()) {
+                Some(popover): {
+                    sit.PopoverFrom(popover.Pointer(), false).Popdown()
+                }
+                None: {}
+            }
+            a.ui = .Some($found)
+        }
+        None: {}
+    }
+    render(&a)
+}
+
+fn commandLine(&a app, arguments texts.List) void {
+    showWindow(&a)
+    if arguments.Contains("--advanced") {
+        setAdvanced(&a, true)
+    }
+}
+
+fn handleItem(&a app, code u64, item gobject.Object) void {
+    if handleCall(&a, code, item) return
+    handleChoice(&a, code, item)
+}
+
+fn handleCall(&a app, code u64, item gobject.Object) bool {
+    if code == commandLineCode() {
+        commandLine(&a, sinty.CommandLineArguments(item))
+        return true
+    }
+    if code == searchCallCode() {
+        handleSearch(&a, sinty.SearchCallOf(item))
+        return true
+    }
+    if code == agentCallCode() {
+        handleAgent(&a, sinty.AgentCallOf(item))
+        return true
+    }
+    false
+}
+
+fn handleChoice(&a app, code u64, item gobject.Object) void {
+    if code == pastedCode() {
+        match parsePasted(sinty.ItemText(item)) {
+            Some(value): {
+                a.engine.SetValue(value)
+                render(&a)
+            }
+            None: {}
+        }
+        return
+    }
+    if code == historyPickCode() {
+        pickLog(&a, sinty.WidgetName(item))
+        return
+    }
+    if code == modeCode() {
+        setAdvanced(&a, sinty.ItemText(item) == "advanced")
+        return
+    }
+    if code == angleCode() {
+        const radians = sinty.ItemText(item) == "radians"
+        setAngle(&a, calc.AngleOf(if radians { 1 } else { 0 }))
+        return
+    }
+    if code == windowCloseCode() {
+        closeWindow(&a)
+        a.quit = true
+    }
+}
+
+fn handlePlain(&a app, code u64) void {
+    if isKey(code) {
+        runKey(&a.engine, code)
+        render(&a)
+        return
+    }
+    if code == activateCode() {
+        showWindow(&a)
+        return
+    }
+    if code == copyCode() {
+        copyResult(&a)
+        return
+    }
+    if code == pasteCode() {
+        pasteNumber(&a)
+        return
+    }
+    if code == clearCode() {
+        a.engine.Clear()
+        render(&a)
+        return
+    }
+    handleWindowCommand(&a, code)
+}
+
+fn handleWindowCommand(&a app, code u64) void {
+    if code == closeCode() || code == windowCloseCode() {
+        closeWindow(&a)
+        a.quit = true
+        return
+    }
+    if code == modeToggleCode() {
+        const advanced = !a.advanced
+        setAdvanced(&a, advanced)
+        return
+    }
+    if code == angleToggleCode() {
+        const degrees = calc.AngleCode(a.engine.Angle) == 0
+        setAngle(&a, calc.AngleOf(1 if degrees else 0))
+        return
+    }
+    if code == historyShownCode() {
+        refreshLog(&a)
+        return
+    }
+    if code == advancedModeCode() {
+        showWindow(&a)
+        setAdvanced(&a, true)
+        return
+    }
+    if code == settingsCode() {
+        discard sinty.OpenAppSettings(applicationId())
+        return
+    }
+    if code == quitCode() {
+        closeWindow(&a)
+        a.quit = true
+    }
+}
+
+fn handle(
+    &a app,
+    &migration sinty.MigrationService<app>,
+    code u64,
+    item Option<gobject.Object>
+) void {
+    if migration.Owns(code) {
+        discard migration.Handle(&a, code, item)
+        return
+    }
+    match item {
+        Some(found): {
+            handleItem(&a, code, found)
+        }
+        None: {
+            handlePlain(&a, code)
+        }
+    }
+}
+
+fn localeDirectory() String {
+    const fallback = "/usr/share/locale"
+    const executable = process.Executable() else {
+        return fallback
+    }
+    path.Parent(path.Parent(executable)) + "/share/locale"
+}
+
+fn main(args [String]) i32 {
+    i18n.SetLocale(domainName(), localeDirectory())
+    var arguments = texts.NewList()
+    var at usize = 0
+    while at < len(args) {
+        arguments.Append(text.Copy(args[at]))
+        at += 1
+    }
+    const runtime = sinty.Start(applicationId(), tr("Calculator"))
+    const emitter = runtime.Emitter()
+    const application = sinty.NewApplication(
+        applicationId(),
+        emitter,
+        true,
+        activateCode(),
+        commandLineCode()
+    )
+    sinty.RunApplication(
+        $application,
+        arguments,
+        fn(application sinty.Application) i32 capture($runtime) {
+            run(runtime, application)
+        }
+    )
+}
+
+fn loadStyle() void {
+    const found = sinty.FindData(domainName() + "/style.css")
+    if found == "" return
+    sinty.LoadStyle(found)
+}
+
+fn run(runtime sinty.Runtime, application sinty.Application) i32 {
+    const emitter = runtime.Emitter()
+    loadStyle()
+    var state = app {
+        emitter = emitter
+        application = sinty.ApplicationHandle(application)
+        agent = sinty.NewAppAgent(application)
+        engine = calc.NewEngine()
+        ui = .None
+        open = false
+        advanced = false
+        converter = calc.NewUnitConverter()
+        converted = false
+        quit = false
+    }
+    addAppActions(&state)
+    installIntents(&state.agent)
+    const search = sinty.ExportSearchProvider(
+        application,
+        emitter,
+        searchCallCode()
+    )
+    const agent = sinty.ExportAppAgent(application, emitter, agentCallCode())
+    const moves = sinty.ExportMigration(
+        application,
+        emitter,
+        migrationCallCode()
+    )
+    var migration = sinty.NewMigrationService<app>(
+        application,
+        emitter,
+        migrationCallCode()
+    )
+    while !state.quit {
+        const next = runtime.Next()
+        match next {
+            Some(event): {
+                var taken = $event
+                const item = replace taken.Item with .None
+                handle(&state, &migration, taken.Code, item)
+            }
+            None: {
+                state.quit = true
+            }
+        }
+    }
+    closeWindow(&state)
+    release(search)
+    release(agent)
+    releaseMoves(moves)
+    0
+}
+
+fn release(exported Result<own sinty.Export, String>) void {
+    match exported {
+        Ok(held): {
+            discard held
+        }
+        Err(error): {
+            discard error
+        }
+    }
+}
+
+fn releaseMoves(exported Result<own sinty.MigrationExport, String>) void {
+    match exported {
+        Ok(held): {
+            discard held
+        }
+        Err(error): {
+            discard error
+        }
+    }
+}

@@ -668,3 +668,27 @@ test "/calculator/format/locale-independent" {
     expect(e.Display == "1")
     discard i18n.SetLocaleCategory(.Numeric, previous)
 }
+
+test "/calculator/state/resumes-mid-expression" {
+    var e = NewEngine()
+    e.Angle = .Radians
+    feed(&e, "2")
+    e.SetOperation(.Add)
+    e.OpenParen()
+    feed(&e, "3")
+    e.SetOperation(.Multiply)
+    feed(&e, "4")
+    e.MemoryAdd()
+    const state = e.Snapshot()
+    var resumed = NewEngine()
+    resumed.Restore(state)
+    expect(resumed.Display == "4")
+    expect(resumed.History == e.History)
+    expect(AngleCode(resumed.Angle) == AngleCode(.Radians))
+    expect(resumed.Memory == 4.0)
+    expect(resumed.ParenDepth() == 1)
+    resumed.CloseParen()
+    resumed.Equals()
+    expect(resumed.Display == "14")
+    expect(resumed.Log.Len() == 1)
+}
