@@ -9,7 +9,7 @@ subdir('po')
 
 foundation_binary = get_option('foundation_binary')
 
-if foundation_binary == ''
+if get_option('legacy_vala')
   add_languages('vala', native: false)
 
   gnome = import('gnome')
@@ -38,7 +38,7 @@ if foundation_binary == ''
   )
 
   executable('singularity-calculator',
-    ['src/engine.vala', 'src/expression.vala', 'src/window.vala', 'src/main.vala', 'src/units.vala', 'src/agent_intents.vala', resources],
+    ['legacy/src/engine.vala', 'legacy/src/expression.vala', 'legacy/src/window.vala', 'legacy/src/main.vala', 'legacy/src/units.vala', 'legacy/src/agent_intents.vala', resources],
     dependencies: [gtk_dep, gee_dep, libsingularity_dep, math_dep],
     install: true
   )
@@ -46,16 +46,29 @@ if foundation_binary == ''
   # CalculatorEngine is deliberately GTK-free so the arithmetic can be covered
   # without a display: the test binary needs nothing but GObject and libm.
   calculator_engine_test = executable('calculator-engine-test',
-    sources: ['src/engine.vala', 'src/expression.vala', 'tests/engine_test.vala'],
+    sources: ['legacy/src/engine.vala', 'legacy/src/expression.vala', 'legacy/tests/engine_test.vala'],
     dependencies: [dependency('gobject-2.0'), math_dep],
   )
   test('calculator-engine', calculator_engine_test)
+elif foundation_binary == ''
+  foundationc = find_program('foundationc')
+  custom_target('singularity-calculator',
+    output: 'singularity-calculator',
+    command: [foundationc, 'build', meson.current_source_dir() / 'singularity-calculator',
+              '--backend', 'llvm', '--native-link', 'sinty-system-core', '-o', '@OUTPUT@'],
+    build_always_stale: true,
+    build_by_default: true,
+    install: true,
+    install_dir: get_option('bindir')
+  )
 else
   install_data(foundation_binary,
     rename: 'singularity-calculator',
     install_mode: 'rwxr-xr-x',
     install_dir: get_option('bindir')
   )
+endif
+if not get_option('legacy_vala')
   install_data('resources/style.css',
     install_dir: get_option('datadir') / 'singularity-calculator'
   )

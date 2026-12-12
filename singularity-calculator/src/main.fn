@@ -405,6 +405,7 @@ fn localeDirectory() String {
 fn main(args [String]) i32 {
     i18n.SetLocale(domainName(), localeDirectory())
     var arguments = texts.NewList()
+    arguments.Append("singularity-calculator")
     var at usize = 0
     while at < len(args) {
         arguments.Append(text.Copy(args[at]))

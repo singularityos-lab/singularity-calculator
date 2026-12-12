@@ -8,14 +8,11 @@ A calculator app for the [Singularity Desktop Environment](https://github.com/si
 
 ## Requirements
 
-- [Meson](https://mesonbuild.com/) ≥ 0.59
-- [Vala](https://vala.dev/) compiler
-- [Vetro](https://github.com/singularityos-lab/vetro/) compiler
-- GTK4
-- libgee-0.8
-- [libsingularity](https://github.com/singularityos-lab/libsingularity)
+- Foundation SDK 1.4.8
+- Meson and Ninja
+- SIT and libsingularity
 
-## Build & Install
+## Build and install
 
 ```sh
 meson setup build
@@ -23,18 +20,16 @@ meson compile -C build
 meson install -C build
 ```
 
-The project resolves `libsingularity` through a Meson subproject fallback, so
-it is normally configured from the [singularity-desktop](https://github.com/singularityos-lab/singularity-desktop)
-tree rather than on its own.
+The Foundation workspace is at the repository root. Meson builds the
+`singularity-calculator` member by default. Distributors can pass an existing executable
+with `-Dfoundation_binary=/absolute/path/to/singularity-calculator`.
 
 ## Tests
 
-`CalculatorEngine` (`src/engine.vala`) holds every bit of arithmetic and
-depends on nothing but GObject and libm, so it is covered by a headless test
-binary:
+Run the arithmetic, expression and unit tests without a display.
 
 ```sh
-meson test -C build --suite singularity-calculator
+foundationc test calculator --backend llvm
 ```
 
 ## License
