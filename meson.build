@@ -52,10 +52,15 @@ if get_option('legacy_vala')
   test('calculator-engine', calculator_engine_test)
 elif foundation_binary == ''
   foundationc = find_program('foundationc')
+  headers = run_command('pkg-config', '--cflags-only-I', 'gobject-2.0',
+    check: true).stdout().strip()
+  build_env = environment()
+  build_env.prepend('CPATH', headers.replace('-I', '').replace(' ', ':'))
   custom_target('singularity-calculator',
     output: 'singularity-calculator',
     command: [foundationc, 'build', meson.current_source_dir() / 'singularity-calculator',
               '--backend', 'llvm', '--native-link', 'sinty-system-core', '-o', '@OUTPUT@'],
+    env: build_env,
     build_always_stale: true,
     build_by_default: true,
     install: true,
