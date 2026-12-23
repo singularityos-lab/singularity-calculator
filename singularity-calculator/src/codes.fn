@@ -84,6 +84,10 @@ fn migrationCallCode() u64 {
     21
 }
 
+fn startupCode() u64 {
+    30
+}
+
 fn keyBase() u64 {
     1000
 }

@@ -2,7 +2,7 @@ package calculator
 
 import reals
 import sinty.collections as col
-import sit.glib
+import sit.gio
 import std.text
 import texts
 
@@ -262,7 +262,7 @@ fn name(
     at u64
 ) Result<u64, ExpressionError> {
     var j = wordEnd(source, at)
-    const word = glib.Utf8Strdown(texts.Slice(source, at, j), -1)
+    const word = gio.Utf8Strdown(texts.Slice(source, at, j))
     if word == "pi" || word == "e" {
         if state.operand {
             state.machine.SetOperation(.Multiply)
@@ -356,13 +356,13 @@ fn token(
     source String,
     at u64
 ) Result<u64, ExpressionError> {
-    const c = glib.Utf8GetChar(texts.Slice(source, at, charEnd(source, at)))
+    const c = gio.Utf8GetChar(source, at)
     const next = at + codeLength(c)
-    if glib.UnicharIsspace(c) || c == 95 return .Ok(next)
-    if glib.UnicharIsdigit(c) || c == 46 || c == 44 {
+    if gio.UnicharIsspace(c) || c == 95 return .Ok(next)
+    if isDecimalDigit(c) || c == 46 || c == 44 {
         return number(&state, source, at)
     }
-    if glib.UnicharIsalpha(c) && !(state.operand && c == 120) {
+    if gio.UnicharIsAlpha(c) && !(state.operand && c == 120) {
         return name(&state, source, at)
     }
     symbolStep(&state, c, next)
@@ -412,4 +412,8 @@ fn Evaluate(
     }
     const line = asciiStrip(expression) + " = " + state.machine.Display
     .Ok(Evaluation { Value = state.machine.CurrentValue() Line = line })
+}
+
+fn isDecimalDigit(c u32) bool {
+    gio.UnicharCategory(c) == 13
 }

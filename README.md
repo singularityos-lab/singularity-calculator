@@ -8,7 +8,7 @@ A calculator app for the [Singularity Desktop Environment](https://github.com/si
 
 ## Requirements
 
-- Foundation SDK 1.4.8
+- Foundation SDK 1.7.0
 - Meson and Ninja
 - SIT and libsingularity
 

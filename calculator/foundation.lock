@@ -1,18 +1,47 @@
 format foundation.lock/v1
-root calculator 0.1.0
+root calculator 0.2.0
 target linux
-package reals 0.1.4 sha256:ff4baa3e7e3e3c7e963f0d016fac9bfda77aea7fbc4105cd24ccb1773ed8786c registry foundation
-package sinty.collections 0.1.1 sha256:1b620417d3ad97e5bf56a14b95d07443c41ed841d492807a5a24686d76fc4e8b registry foundation
-package sinty.i18n 0.1.4 sha256:0b1fdfaedb7bb8b53157d45e009c9a5d874b6366914f832dc7de1633174f9eee registry foundation
-package sinty.numeric 0.1.3 sha256:6403560cf610fc7c8d759bec35b0f04f0d7de023ecdb907c3c661bcfd6e23ac2 registry foundation
-package sit.glib 0.1.15 sha256:adf84eac0e41b97fe07595e0bcecefafc41be9f982381a7d73923c8ec6f4b930 registry foundation
-package texts 0.1.13 sha256:ab79182f14549ba1a68f6a2b6538d8a146d5d1ae2da0faaadceecc5fdee9231f registry foundation
+package dbus 0.1.7 sha256:25269c27c5f76323607590ef1781a14d384abccc4a730af50662b12210677e33 registry foundation
+package dirwatch 0.1.1 sha256:328f2788933a3fd132e2ba1f668ab70f4ef3bf394652afbbde0ec46b57148b87 registry foundation
+package gvariant 0.1.0 sha256:6de2c087fd8ac6aabe8d37d7dd351dd8505e810bab2d8396795822b7928d3902 registry foundation
+package gvdb 0.1.0 sha256:3ead2e71848fea0c353acf650ba47bbcc084c1e0f31e223a825b34e8041bc606 registry foundation
+package keyfile 0.1.0 sha256:adebcc0ca465c69ffb0e6fcbbbf395b716f3866085805a340e6582ceefa28a26 registry foundation
+package linux 0.2.20 sha256:887a0da74bf6ea129168806b16dbd9c2d13f0626cb306fba11c3186c1b7be5ba registry foundation
+package reals 0.1.5 sha256:d3367b4b3f477dd2f021b2acf5dca46ae6a6b8dfa79ae07d300cbed926de5551 registry foundation
+package sinty.collections 0.1.2 sha256:88bdbf198127a2d81d8f094c2f9847a64dd219dced83d58aefc0b7ada103f95e registry foundation
+package sinty.i18n 0.1.6 sha256:b2cf8aa0c0c831cc404c6197e1b220c666a8129892bec9eb52768592f9486551 path ../../libsinty-own/repo/i18n
+package sinty.numeric 0.1.4 sha256:ed05d3bb624d2f0122d531e7b2a6ad8c566f87c14c1cf61c5f579fc40b68a64c path ../../libsinty-own/repo/numeric
+package sit.gio 1.0.0 sha256:989df4155e5bac22fa6477dad968531e8ad28d07d2fe6446de291bec84bcbde7 path ../../libsinty-own/sit/foundation/gio
+package sit.glib 0.1.18 sha256:e29d3cd0dbca3ffbefb05885ba12e85ca0a880a9d28b9ea2beff51fd36a422a2 registry foundation
+package sit.gobject 0.1.10 sha256:c3f414005c9208f8a83c2671124ca4637b25c8c68d4a5a5d1f971ed3d592407a registry foundation
+package texts 0.1.15 sha256:961d67d441c18041d282dbe616d643eba360eaa2ec1671c8c41671858d9e9abe registry foundation
 edge calculator reals
 edge calculator sinty.collections
 edge calculator sinty.i18n
 edge calculator sinty.numeric
-edge calculator sit.glib
+edge calculator sit.gio
 edge calculator texts
-edge sinty.i18n sit.glib
+edge dbus gvariant
+edge dirwatch linux
+edge dirwatch texts
+edge gvariant reals
+edge gvariant texts
+edge gvdb gvariant
+edge gvdb texts
+edge keyfile reals
+edge keyfile texts
+edge linux texts
 edge sinty.i18n texts
 edge sinty.numeric reals
+edge sit.gio dbus
+edge sit.gio dirwatch
+edge sit.gio gvariant
+edge sit.gio gvdb
+edge sit.gio keyfile
+edge sit.gio linux
+edge sit.gio reals
+edge sit.gio sinty.collections
+edge sit.gio sit.glib
+edge sit.gio sit.gobject
+edge sit.gio texts
+edge sit.gobject sit.glib

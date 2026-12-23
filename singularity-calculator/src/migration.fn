@@ -90,16 +90,10 @@ fn windowData(&a app) sinty.Variant {
 }
 
 fn isCalculatorWindow(&a app, window sit.Window) bool {
-    match takeView(&a) {
-        Some(found): {
-            const same = found.shell.Window.Pointer() == window.Pointer()
-            a.ui = .Some($found)
-            return same
-        }
-        None: {
-            return false
-        }
-    }
+    const shown = shownWindow(&a) else { return false }
+    const current = shown.Id()
+    const other = window.Id()
+    current.Slot == other.Slot && current.Generation == other.Generation
 }
 
 fn rebuildWindow(&a app, data sinty.Variant) sit.Window {
@@ -121,7 +115,7 @@ fn rebuildWindow(&a app, data sinty.Variant) sit.Window {
     showAngle(made, a.engine.Angle)
     paint(a.engine, made)
     a.open = true
-    const window = sit.WindowFrom(made.shell.Window.Pointer(), false)
+    const window = made.shell.Window
     a.ui = .Some($made)
     window
 }

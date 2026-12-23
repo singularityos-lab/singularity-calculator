@@ -2,7 +2,7 @@ package calculator
 
 import sinty.i18n
 import sinty.numeric as num
-import sit.glib
+import sit.gio
 import std.text
 import texts
 
@@ -182,7 +182,7 @@ fn hasAlias(aliases String, key String) bool {
 
 fn findUnit(value String) i32 {
     const stripped = asciiStrip(value)
-    const lowered = glib.Utf8Strdown(stripped, -1)
+    const lowered = gio.Utf8Strdown(stripped)
     const key = texts.Replace(lowered, " ", "")
     if key == "" return -1
     const table = unitTable()
@@ -203,7 +203,7 @@ fn findUnit(value String) i32 {
     - 1
 }
 
-fn groupText(found glib.MatchInfo, group i32) String {
+fn groupText(found gio.RegexMatch, group i32) String {
     match found.Fetch(group) {
         Some(value): value
         None: ""
@@ -215,8 +215,8 @@ fn calculatorDomain() String {
 }
 
 fn connectors() String {
-    const into = glib.RegexEscapeString(i18n.TrIn(calculatorDomain(), "in"))
-    const to = glib.RegexEscapeString(i18n.TrIn(calculatorDomain(), "to"))
+    const into = gio.RegexEscapeString(i18n.TrIn(calculatorDomain(), "in"))
+    const to = gio.RegexEscapeString(i18n.TrIn(calculatorDomain(), "to"))
     "in|to|into|as|=|" + into + "|" + to
 }
 
@@ -238,11 +238,11 @@ struct UnitConverter {
 
     // Reads a query; on success the fields hold the conversion.
     fn Parse(&self, query String) bool {
-        const caseless = glib.RegexCompileFlagsCaseless()
-        const regex = glib.RegexNew(conversionPattern(), caseless, 0) else {
+        const caseless = gio.RegexCompileFlagsCaseless()
+        const regex = gio.NewRegex(conversionPattern(), caseless, 0) else {
             return false
         }
-        const found = regex.Match(query, 0)
+        const found = regex.Match(query)
         if !found.Matches() return false
         const amountText = groupText(found, 1)
         const amount = match tryParse(texts.Replace(amountText, ",", ".")) {

@@ -4,7 +4,6 @@ import calculator as calc
 import sinty
 import sinty.i18n
 import sit
-import sit.gio
 import std.text
 import texts
 
@@ -28,6 +27,7 @@ struct calculatorView {
     memory sit.Label
     angle sit.Label
     logList sit.ListBox
+    logPopover sit.Popover
     modeAction sinty.ChoiceAction
     angleAction sinty.ChoiceAction
 }
@@ -56,7 +56,7 @@ fn addKey(
     button.AddCssClass("calc-btn")
     button.AddCssClass(style)
     sit.UpdateAccessibleText(button, .Label, description)
-    discard button.ConnectClicked(emitter.Handler(code))
+    discard button.OnClicked(emitter.Handler(code))
     grid.Attach(button, column, row, 1, 1)
     button
 }
@@ -236,7 +236,7 @@ fn angleButton(emitter sinty.Emitter, label sit.Label) sit.Button {
         .Label,
         tr("Toggle degrees or radians")
     )
-    discard button.ConnectClicked(emitter.Handler(angleToggleCode()))
+    discard button.OnClicked(emitter.Handler(angleToggleCode()))
     button
 }
 
@@ -315,7 +315,7 @@ fn fillAdvanced(grid sit.Grid, emitter sinty.Emitter, angle sit.Button) void {
 
 fn newLogPopover(emitter sinty.Emitter) sit.Popover {
     const popover = sit.NewPopover()
-    discard popover.ConnectShow(emitter.Handler(historyShownCode()))
+    discard popover.OnMap(emitter.Handler(historyShownCode()))
     popover
 }
 
@@ -323,11 +323,12 @@ fn newLogList(emitter sinty.Emitter) sit.ListBox {
     const list = sit.NewListBox()
     list.SetSelectionMode(.None)
     list.AddCssClass("boxed-list")
-    discard list.ConnectRowActivated(
-        fn(row sit.ListBoxRow) void capture(emitter) {
-            emitter.EmitWith(historyPickCode(), row)
-        }
-    )
+    discard list.OnRowActivated(fn(row sit.ListBoxRow) void capture(emitter) {
+        const child = row.GetChild() else { return }
+        const label = child.AsLabel() else { return }
+        const entry = sinty.NewTextItem(label.GetText())
+        emitter.EmitWith(historyPickCode(), $entry)
+    })
     list
 }
 
@@ -337,15 +338,13 @@ fn displayText(label sit.Label) String {
 }
 
 fn addWindowActions(
-    window sit.Window,
+    window sit.ApplicationWindow,
     emitter sinty.Emitter
-) gio.ActionMap {
-    const map = gio.ActionMapFrom(window.Pointer(), false)
-    discard sinty.AddWindowAction(map, "copy", emitter, copyCode())
-    discard sinty.AddWindowAction(map, "paste", emitter, pasteCode())
-    discard sinty.AddWindowAction(map, "clear", emitter, clearCode())
-    discard sinty.AddWindowAction(map, "close", emitter, closeCode())
-    map
+) void {
+    discard sinty.AddWindowAction(window, "copy", emitter, copyCode())
+    discard sinty.AddWindowAction(window, "paste", emitter, pasteCode())
+    discard sinty.AddWindowAction(window, "clear", emitter, clearCode())
+    discard sinty.AddWindowAction(window, "close", emitter, closeCode())
 }
 
 fn newView(
@@ -394,13 +393,9 @@ fn newView(
     display.AddCssClass("display-text")
     display.SetSelectable(true)
     display.SetEllipsize(.Start)
-    const read = display.Pointer()
-    discard sinty.AttachTextDragSource(
-        display,
-        fn() String capture(read) {
-            displayText(sit.LabelFrom(read, false))
-        }
-    )
+    discard sinty.AttachTextDragSource(display, fn() String capture(display) {
+        displayText(display)
+    })
     shown.Append(history)
     shown.Append(display)
     main.Append(shown)
@@ -415,16 +410,19 @@ fn newView(
     shell.OnKey(emitter, fn(value u32, state u32) u64 {
         keyMessage(value, state)
     })
-    const map = addWindowActions(shell.Window, emitter)
+    const native = shell.Window.AsApplicationWindow() else {
+        panic("the calculator window belongs to no application")
+    }
+    addWindowActions(native, emitter)
     const modeAction = sinty.AddChoiceAction(
-        map,
+        native,
         "mode",
         "basic",
         emitter,
         modeCode()
     )
     const angleAction = sinty.AddChoiceAction(
-        map,
+        native,
         "angle",
         "degrees",
         emitter,
@@ -442,6 +440,7 @@ fn newView(
         memory = memory
         angle = angle
         logList = logList
+        logPopover = popover
         modeAction = modeAction
         angleAction = angleAction
     }
@@ -458,7 +457,7 @@ fn statusText(status calc.Status) String {
     }
 }
 
-fn toggleClass(widget sit.IsWidget, name String, wanted bool) void {
+fn toggleClass(widget sit.Widget, name String, wanted bool) void {
     if wanted {
         widget.AddCssClass(name)
         return

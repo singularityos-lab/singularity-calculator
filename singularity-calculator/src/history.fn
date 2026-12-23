@@ -105,21 +105,20 @@ fn emptyRow() sit.ListBoxRow {
 fn logMenu(label sit.Label, entry String, x f64, y f64) void {
     const menu = sinty.NewContextMenu(label)
     menu.PointAt(pixel(x), pixel(y))
-    const target = label.Pointer()
     const result = resultTextOf(entry)
     menu.AddItem(
         tr("Copy Result"),
         "edit-copy-symbolic",
-        fn() void capture(target, $result) {
-            sinty.CopyText(sit.LabelFrom(target, false), result)
+        fn() void capture(label, $result) {
+            sinty.CopyText(label, result)
         }
     )
     const formula = formulaOf(entry)
     menu.AddItem(
         tr("Copy as Formula"),
         "x-office-spreadsheet-symbolic",
-        fn() void capture(target, $formula) {
-            sinty.CopyText(sit.LabelFrom(target, false), formula)
+        fn() void capture(label, $formula) {
+            sinty.CopyText(label, formula)
         }
     )
     menu.Popup()
@@ -134,12 +133,11 @@ fn logRow(entry String) sit.ListBoxRow {
     label.SetMarginEnd(12)
     const click = sit.NewGestureClick()
     click.SetButton(3)
-    const pointer = label.Pointer()
     const kept = text.Copy(entry)
-    discard click.ConnectPressed(
-        fn(count i32, x f64, y f64) void capture(pointer, $kept) {
+    discard click.OnPressed(
+        fn(count i32, x f64, y f64) void capture(label, $kept) {
             discard count
-            logMenu(sit.LabelFrom(pointer, false), kept, x, y)
+            logMenu(label, kept, x, y)
         }
     )
     label.AddController(click)
@@ -151,7 +149,6 @@ fn logRow(entry String) sit.ListBoxRow {
         }
     )
     const row = sit.NewListBoxRow()
-    row.SetName(entry)
     row.SetChild(label)
     row
 }

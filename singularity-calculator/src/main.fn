@@ -4,8 +4,6 @@ import calculator as calc
 import sinty
 import sinty.i18n
 import sit
-import sit.gio
-import sit.gobject
 import std.path
 import std.process
 import std.text
@@ -17,7 +15,7 @@ fn applicationId() String {
 
 // Holds the application: the engine, the window when open, the search
 // conversion and the agent.
-struct app implements sinty.Migratable<app> {
+struct app implements sinty.Migratable<app>, sinty.StartupBootable<app> {
     emitter sinty.Emitter
     application sinty.Application
     agent sinty.AppAgent
@@ -25,6 +23,7 @@ struct app implements sinty.Migratable<app> {
     ui Option<calculatorView>
     open bool
     advanced bool
+    startAdvanced bool
     converter calc.UnitConverter
     converted bool
     quit bool
@@ -70,60 +69,62 @@ struct app implements sinty.Migratable<app> {
             self.quit = true
         }
     }
-}
 
-fn more(entries texts.List, label String, detailed String) texts.List {
-    var grown = texts.NewList()
-    var index = 0
-    while index < entries.Len() {
-        grown.Append(text.Copy(entries.At(index)))
-        index += 1
+    fn BuildPlan(
+        &self,
+        $request sinty.StartupRequest
+    ) sinty.StartupPlan<app> {
+        startupPlan(request)
     }
-    grown.Append(text.Copy(label))
-    grown.Append(text.Copy(detailed))
-    grown
+
+    fn HandleRequest(&self, $request sinty.StartupRequest) void {
+        discard $request
+        showWindow(&self)
+    }
+
+    fn ShowStartupError(
+        &self,
+        $window Option<sit.Window>,
+        $entry sinty.StartupTask,
+        $error sinty.StartupError
+    ) void {
+        discard $entry
+        sinty.ShowStartupErrorDialog(self.application.Native, window, error)
+    }
 }
 
-fn section(label String, detailed String) texts.List {
-    more(texts.NewList(), label, detailed)
+fn addItem(menu sit.Menu, label String, command String) void {
+    menu.Append(.Some(text.Copy(label)), .Some(text.Copy(command)))
 }
 
-fn appMenu() gio.Menu {
-    const menu = gio.NewMenu()
-    const file = gio.NewMenu()
-    const windows = more(
-        section(tr("Close Window"), "win.close"),
-        tr("Quit"),
-        "app.quit"
-    )
-    file.AppendSection("", sinty.MenuSection(windows))
-    menu.AppendSubmenu(tr("File"), file)
-    const editing = gio.NewMenu()
-    const clipboard = more(
-        section(tr("Copy"), "win.copy"),
-        tr("Paste"),
-        "win.paste"
-    )
-    editing.AppendSection("", sinty.MenuSection(clipboard))
-    const clear = section(tr("Clear All"), "win.clear")
-    editing.AppendSection("", sinty.MenuSection(clear))
-    const settings = section(tr("Settings"), "app.settings")
-    editing.AppendSection("", sinty.MenuSection(settings))
-    menu.AppendSubmenu(tr("Edit"), editing)
-    const shown = gio.NewMenu()
-    const modes = more(
-        section(tr("Basic"), "win.mode::basic"),
-        tr("Advanced"),
-        "win.mode::advanced"
-    )
-    shown.AppendSection("", sinty.MenuSection(modes))
-    const angles = more(
-        section(tr("Degrees"), "win.angle::degrees"),
-        tr("Radians"),
-        "win.angle::radians"
-    )
-    shown.AppendSection("", sinty.MenuSection(angles))
-    menu.AppendSubmenu(tr("View"), shown)
+fn appMenu() sit.Menu {
+    const menu = sit.NewMenu()
+    const file = sit.NewMenu()
+    addItem(file, tr("Close Window"), "win.close")
+    addItem(file, tr("Quit"), "app.quit")
+    menu.AppendSubmenu(.Some(tr("File")), file)
+    const editing = sit.NewMenu()
+    const clipboard = sit.NewMenu()
+    addItem(clipboard, tr("Copy"), "win.copy")
+    addItem(clipboard, tr("Paste"), "win.paste")
+    editing.AppendSection(.None, clipboard)
+    const clear = sit.NewMenu()
+    addItem(clear, tr("Clear All"), "win.clear")
+    editing.AppendSection(.None, clear)
+    const settings = sit.NewMenu()
+    addItem(settings, tr("Settings"), "app.settings")
+    editing.AppendSection(.None, settings)
+    menu.AppendSubmenu(.Some(tr("Edit")), editing)
+    const shown = sit.NewMenu()
+    const modes = sit.NewMenu()
+    addItem(modes, tr("Basic"), "win.mode::basic")
+    addItem(modes, tr("Advanced"), "win.mode::advanced")
+    shown.AppendSection(.None, modes)
+    const angles = sit.NewMenu()
+    addItem(angles, tr("Degrees"), "win.angle::degrees")
+    addItem(angles, tr("Radians"), "win.angle::radians")
+    shown.AppendSection(.None, angles)
+    menu.AppendSubmenu(.Some(tr("View")), shown)
     menu
 }
 
@@ -171,6 +172,10 @@ fn showWindow(&a app) void {
     made.shell.Present()
     a.ui = .Some($made)
     a.open = true
+    if a.startAdvanced {
+        a.startAdvanced = false
+        setAdvanced(&a, true)
+    }
 }
 
 fn setAdvanced(&a app, advanced bool) void {
@@ -242,12 +247,7 @@ fn pickLog(&a app, entry String) void {
     a.engine.SetValue(resultOf(entry))
     match takeView(&a) {
         Some(found): {
-            match found.logList.GetAncestor(sit.PopoverType()) {
-                Some(popover): {
-                    sit.PopoverFrom(popover.Pointer(), false).Popdown()
-                }
-                None: {}
-            }
+            found.logPopover.Popdown()
             a.ui = .Some($found)
         }
         None: {}
@@ -255,61 +255,55 @@ fn pickLog(&a app, entry String) void {
     render(&a)
 }
 
-fn commandLine(&a app, arguments texts.List) void {
-    showWindow(&a)
-    if arguments.Contains("--advanced") {
+fn commandLine(
+    &a app,
+    &boot sinty.StartupBoot<app>,
+    arguments texts.List
+) void {
+    const advanced = arguments.Contains("--advanced")
+    if advanced && !a.open {
+        a.startAdvanced = true
+    }
+    requestWindow(&a, &boot)
+    if advanced && a.open {
         setAdvanced(&a, true)
     }
 }
 
-fn handleItem(&a app, code u64, item gobject.Object) void {
-    if handleCall(&a, code, item) return
-    handleChoice(&a, code, item)
+fn requestWindow(&a app, &boot sinty.StartupBoot<app>) void {
+    const request = sinty.NewStartupRequest(.Activate, texts.NewList(), "")
+    boot.Request(&a, request)
 }
 
-fn handleCall(&a app, code u64, item gobject.Object) bool {
-    if code == commandLineCode() {
-        commandLine(&a, sinty.CommandLineArguments(item))
-        return true
-    }
+fn handleItem(&a app, code u64, $item sinty.EventItem) void {
     if code == searchCallCode() {
-        handleSearch(&a, sinty.SearchCallOf(item))
-        return true
+        handleSearch(&a, sinty.SearchCallOf($item))
+        return
     }
     if code == agentCallCode() {
-        handleAgent(&a, sinty.AgentCallOf(item))
-        return true
+        handleAgent(&a, sinty.AgentCallOf($item))
+        return
     }
-    false
+    handleChoice(&a, code, sinty.ItemText(item))
 }
 
-fn handleChoice(&a app, code u64, item gobject.Object) void {
+fn handleChoice(&a app, code u64, chosen String) void {
     if code == pastedCode() {
-        match parsePasted(sinty.ItemText(item)) {
-            Some(value): {
-                a.engine.SetValue(value)
-                render(&a)
-            }
-            None: {}
-        }
+        const value = parsePasted(chosen) else { return }
+        a.engine.SetValue(value)
+        render(&a)
         return
     }
     if code == historyPickCode() {
-        pickLog(&a, sinty.WidgetName(item))
+        pickLog(&a, chosen)
         return
     }
     if code == modeCode() {
-        setAdvanced(&a, sinty.ItemText(item) == "advanced")
+        setAdvanced(&a, chosen == "advanced")
         return
     }
     if code == angleCode() {
-        const radians = sinty.ItemText(item) == "radians"
-        setAngle(&a, calc.AngleOf(if radians { 1 } else { 0 }))
-        return
-    }
-    if code == windowCloseCode() {
-        closeWindow(&a)
-        a.quit = true
+        setAngle(&a, calc.AngleOf(1 if chosen == "radians" else 0))
     }
 }
 
@@ -317,10 +311,6 @@ fn handlePlain(&a app, code u64) void {
     if isKey(code) {
         runKey(&a.engine, code)
         render(&a)
-        return
-    }
-    if code == activateCode() {
-        showWindow(&a)
         return
     }
     if code == copyCode() {
@@ -377,21 +367,62 @@ fn handleWindowCommand(&a app, code u64) void {
 fn handle(
     &a app,
     &migration sinty.MigrationService<app>,
+    &boot sinty.StartupBoot<app>,
     code u64,
-    item Option<gobject.Object>
+    $item Option<sinty.EventItem>
 ) void {
+    if boot.Handle(&a, code) return
     if migration.Owns(code) {
-        discard migration.Handle(&a, code, item)
+        discard migration.Handle(&a, code, $item)
         return
     }
-    match item {
+    match $item {
         Some(found): {
-            handleItem(&a, code, found)
+            if code == commandLineCode() {
+                commandLine(&a, &boot, sinty.CommandLineArguments(found))
+                return
+            }
+            handleItem(&a, code, $found)
         }
         None: {
+            if code == activateCode() {
+                requestWindow(&a, &boot)
+                return
+            }
             handlePlain(&a, code)
         }
     }
+}
+
+fn startupPlan(request sinty.StartupRequest) sinty.StartupPlan<app> {
+    var plan = sinty.NewStartupPlan<app>(.Structured)
+    plan.Version = "calculator-1"
+    const unattended = request.Kind.Id() == "service"
+    var step = sinty.MainTask<app>(
+        "ready" if unattended else "window",
+        .Prepare if unattended else .Shell,
+        fn(
+            &a app,
+            context sinty.StartupContext
+        ) Result<void, sinty.StartupError> capture(unattended) {
+            if unattended return .Ok
+            showWindow(&a)
+            context.SetWindow(shownWindow(&a))
+            .Ok
+        }
+    )
+    step.Reaches(.ShellReady)
+    step.Reaches(.ContentReady)
+    step.Reaches(.Interactive)
+    plan.Add($step)
+    plan
+}
+
+fn shownWindow(&a app) Option<sit.Window> {
+    const found = takeView(&a) else { return .None }
+    const window = found.shell.Window
+    a.ui = .Some($found)
+    .Some(window)
 }
 
 fn localeDirectory() String {
@@ -446,6 +477,7 @@ fn run(runtime sinty.Runtime, application sinty.Application) i32 {
         ui = .None
         open = false
         advanced = false
+        startAdvanced = false
         converter = calc.NewUnitConverter()
         converted = false
         quit = false
@@ -468,24 +500,39 @@ fn run(runtime sinty.Runtime, application sinty.Application) i32 {
         emitter,
         migrationCallCode()
     )
+    var boot = sinty.NewStartupBoot<app>(
+        application.Native,
+        emitter,
+        startupCode()
+    )
+    const startup = exportStartup(application)
     while !state.quit {
         const next = runtime.Next()
         match next {
             Some(event): {
                 var taken = $event
                 const item = replace taken.Item with .None
-                handle(&state, &migration, taken.Code, item)
+                handle(&state, &migration, &boot, taken.Code, $item)
             }
             None: {
                 state.quit = true
             }
         }
     }
+    boot.Cancel()
     closeWindow(&state)
+    release(startup)
     release(search)
     release(agent)
     releaseMoves(moves)
     0
+}
+
+fn exportStartup(
+    application sinty.Application
+) Result<own sinty.Export, String> {
+    const bus = application.Bus() else { return .Err("no session bus") }
+    sinty.ExportStartupBoot(application.Native, bus, application.ObjectPath())
 }
 
 fn release(exported Result<own sinty.Export, String>) void {
