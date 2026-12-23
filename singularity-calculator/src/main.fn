@@ -435,6 +435,12 @@ fn localeDirectory() String {
 
 fn main(args [String]) i32 {
     i18n.SetLocale(domainName(), localeDirectory())
+    var options = sinty.NewAppOptions(domainName())
+    options.Add("advanced", "", tr("Open in advanced mode"), "")
+    match options.Settle(args) {
+        Some(status): { return status }
+        None: {}
+    }
     var arguments = texts.NewList()
     arguments.Append("singularity-calculator")
     var at usize = 0
