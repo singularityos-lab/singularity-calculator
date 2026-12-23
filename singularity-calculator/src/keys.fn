@@ -1,6 +1,8 @@
 package main
 
 import calculator as calc
+import sinty
+import sit
 import texts
 
 fn keyDigit(digit u64) u64 {
@@ -271,4 +273,17 @@ fn runMemoryChange(&e calc.Engine, index u64) void {
     e.Clear()
     e.MemoryClear()
     e.ClearLog()
+}
+
+// Sends the keys that no menu and no focused button took.
+fn listenKeys(window sit.Window, emitter sinty.Emitter) void {
+    const keys = sit.NewEventControllerKey()
+    discard keys.OnKeyPressed(fn(value u32, code u32, state u32) bool capture(emitter) {
+        discard code
+        const message = keyMessage(value, state)
+        if message == 0 return false
+        emitter.Emit(message)
+        true
+    })
+    window.AddController(keys)
 }

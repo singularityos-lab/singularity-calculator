@@ -156,7 +156,11 @@ fn logRow(entry String) sit.ListBoxRow {
 // Lists the past calculations, newest first: the last result is the one
 // most often reused.
 fn fillLog(list sit.ListBox, log texts.List) void {
-    list.RemoveAll()
+    while true {
+        const row = list.GetRowAtIndex(0) else { break }
+        list.Remove(row)
+        sit.ReleaseWidget(row)
+    }
     if log.Len() == 0 {
         list.Append(emptyRow())
         return

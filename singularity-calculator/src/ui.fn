@@ -407,9 +407,7 @@ fn newView(
     fillAdvanced(advanced, emitter, angleKey)
     main.Append(basic)
     shell.SetContent(main)
-    shell.OnKey(emitter, fn(value u32, state u32) u64 {
-        keyMessage(value, state)
-    })
+    listenKeys(shell.Window, emitter)
     const native = shell.Window.AsApplicationWindow() else {
         panic("the calculator window belongs to no application")
     }
