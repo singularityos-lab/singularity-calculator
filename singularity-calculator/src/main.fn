@@ -260,6 +260,7 @@ fn commandLine(
     &boot sinty.StartupBoot<app>,
     arguments texts.List
 ) void {
+    if arguments.Contains("--gapplication-service") return
     const advanced = arguments.Contains("--advanced")
     if advanced && !a.open {
         a.startAdvanced = true
