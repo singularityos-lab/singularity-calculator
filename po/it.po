@@ -1,0 +1,182 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: singularity-calculator\n"
+"Language: it\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Add"
+msgstr "Aggiungi"
+
+msgid "Advanced"
+msgstr "Avanzate"
+
+msgid "All clear"
+msgstr "Cancella tutto"
+
+msgid "Backspace"
+msgstr "Backspace"
+
+msgid "Base 10 logarithm"
+msgstr "Logaritmo in base 10"
+
+msgid "Basic"
+msgstr "Base"
+
+msgid "Calculation history"
+msgstr "Cronologia dei calcoli"
+
+msgid "Calculator"
+msgstr "Calcolatrice"
+
+msgid "Cannot divide by zero"
+msgstr "Impossibile dividere per zero"
+
+msgid "Clear"
+msgstr "Cancella"
+
+msgid "Clear All"
+msgstr "Cancella tutto"
+
+msgid "Close Window"
+msgstr "Chiudi finestra"
+
+msgid "Close parenthesis"
+msgstr "Chiudi parentesi"
+
+msgid "Copy"
+msgstr "Copia"
+
+msgid "Copy Result"
+msgstr "Copia risultato"
+
+msgid "Copy as Formula"
+msgstr "Copia come formula"
+
+msgid "Cosine"
+msgstr "Coseno"
+
+msgid "Decimal point"
+msgstr "Separatore decimale"
+
+msgid "Deg"
+msgstr "Deg"
+
+msgid "Degrees"
+msgstr "Gradi"
+
+msgid "Divide"
+msgstr "Dividi"
+
+msgid "Edit"
+msgstr "Modifica"
+
+msgid "Equals"
+msgstr "Uguale"
+
+msgid "Error"
+msgstr "Errore"
+
+msgid "Euler's number"
+msgstr "Numero di Eulero"
+
+msgid "Factorial"
+msgstr "Fattoriale"
+
+msgid "Factorial out of range"
+msgstr "Fattoriale fuori intervallo"
+
+msgid "File"
+msgstr "File"
+
+msgid "Memory add"
+msgstr "Aggiungi alla memoria"
+
+msgid "Memory clear"
+msgstr "Cancella memoria"
+
+msgid "Memory recall"
+msgstr "Richiama memoria"
+
+msgid "Memory subtract"
+msgstr "Sottrai dalla memoria"
+
+msgid "Multiply"
+msgstr "Moltiplica"
+
+msgid "Natural logarithm"
+msgstr "Logaritmo naturale"
+
+msgid "Negate"
+msgstr "Cambia segno"
+
+msgid "No calculations yet"
+msgstr "Ancora nessun calcolo"
+
+msgid "Number too large"
+msgstr "Numero troppo grande"
+
+msgid "Open in advanced mode"
+msgstr "Apri in modalità avanzata"
+
+msgid "Open parenthesis"
+msgstr "Apri parentesi"
+
+msgid "Paste"
+msgstr "Incolla"
+
+msgid "Percent"
+msgstr "Percentuale"
+
+msgid "Pi"
+msgstr "Pi greco"
+
+msgid "Power"
+msgstr "Alimentazione"
+
+msgid "Quit"
+msgstr "Esci"
+
+msgid "Rad"
+msgstr "Rad"
+
+msgid "Radians"
+msgstr "Radianti"
+
+msgid "Reciprocal"
+msgstr "Reciproco"
+
+msgid "Settings"
+msgstr "Impostazioni"
+
+msgid "Sine"
+msgstr "Seno"
+
+msgid "Square"
+msgstr "Quadrato"
+
+msgid "Square root"
+msgstr "Radice quadrata"
+
+msgid "Subtract"
+msgstr "Sottrai"
+
+msgid "Tangent"
+msgstr "Tangente"
+
+msgid "Toggle degrees or radians"
+msgstr "Passa tra gradi e radianti"
+
+msgid "Undefined for this value"
+msgstr "Non definito per questo valore"
+
+msgid "View"
+msgstr "Visualizza"
+
+msgid "Zero"
+msgstr "Zero"
+
+msgid "to"
+msgstr "a"

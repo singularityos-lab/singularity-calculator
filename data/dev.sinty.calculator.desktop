@@ -1,15 +1,23 @@
 [Desktop Entry]
 Name=Calculator
+Name[es]=Calculadora
+Name[it]=Calcolatrice
 Comment=Arithmetic calculations
+Comment[es]=Cálculos aritméticos
+Comment[it]=Calcoli aritmetici
 Exec=singularity-calculator
 Icon=dev.sinty.calculator
 Terminal=false
 Type=Application
 Categories=Utility;Calculator;
 Keywords=calculate;math;convert;units;
+Keywords[es]=calcular;matemáticas;convertir;unidades;
+Keywords[it]=calcola;matematica;converti;unità;
 StartupWMClass=dev.sinty.calculator
 Actions=advanced;
 
 [Desktop Action advanced]
 Name=Advanced Calculator
+Name[es]=Calculadora avanzada
+Name[it]=Calcolatrice avanzata
 Exec=singularity-calculator --advanced
