@@ -134,7 +134,7 @@ msgid "Pi"
 msgstr "Pi greco"
 
 msgid "Power"
-msgstr "Alimentazione"
+msgstr "Potenza"
 
 msgid "Quit"
 msgstr "Esci"
